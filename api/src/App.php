@@ -278,17 +278,20 @@ final class App
             return;
         }
         // The browser stops waiting once it has Content-Length bytes; the work below runs after that.
+        $fpm = function_exists('fastcgi_finish_request');
+        // Apache mod_php: a kept-alive connection would make the browser's next request wait for the emails.
+        // PHP-FPM ends the request itself and needs no such header.
+        $close = $fpm ? [] : ['Connection' => 'close'];
         (new Response($response->status, $response->body, $response->headers + [
             'Content-Length' => (string) strlen($response->body),
-            // Apache mod_php: a kept-alive connection would make the browser's next request wait for the emails.
-            'Connection' => 'close',
-        ]))->send();
+        ] + $close))->send();
         ignore_user_abort(true);
-        if (function_exists('fastcgi_finish_request')) {
+        if ($fpm) {
             fastcgi_finish_request();
         } else {
-            while (ob_get_level() > 0 && ob_end_flush()) {
-                // a buffer PHP will not remove ends the loop instead of spinning
+            // @: a buffer PHP will not remove raises a notice; it ends the loop instead of failing the request.
+            while (ob_get_level() > 0 && @ob_end_flush()) {
+                // flushed one level
             }
             flush();
         }

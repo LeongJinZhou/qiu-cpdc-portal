@@ -258,11 +258,18 @@ final class SupervisionTest extends HttpTestCase
             1
         ))->run($max);
 
-        // The first intern's supervisor address is refused: the second one still gets their link.
-        $this->assertSame(['sent' => 1, 'failed' => 1], $run('supervisor@company.example', 2));
+        // The first intern's supervisor address is refused, even one email per run: that intern rests for a day,
+        // so the next run reaches the second one instead of trying the bad address again.
+        $this->assertSame(['sent' => 0, 'failed' => 1], $run('supervisor@company.example', 1));
+        $this->assertSame(['sent' => 1, 'failed' => 0], $run('supervisor@company.example', 1));
+        $this->assertSame(['sent' => 0, 'failed' => 0], $run('supervisor@company.example', 1), 'still resting');
+        // Past the rest and the resend gap (the test's outer transaction keeps the refused link row).
+        $this->now += 3 * self::DAY + 60;
+        $this->assertSame(['sent' => 0, 'failed' => 1], $run('supervisor@company.example', 1), 'tried again');
+
         // Nothing goes out at all (server down): the run stops after $max tries.
         $this->now += 4 * self::DAY;
-        $this->assertSame(['sent' => 0, 'failed' => 1], $run(null, 1));
+        $this->assertSame(['sent' => 0, 'failed' => 2], $run(null, 2));
     }
 
     public function testASignedInPageLoadSendsDueEmailsAtMostOncePerTurn(): void

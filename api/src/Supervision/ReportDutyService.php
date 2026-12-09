@@ -44,8 +44,11 @@ final class ReportDutyService
         $pdo->prepare(
             'UPDATE report_duty_link SET expires_at = ? WHERE internship_id = ? AND used_at IS NULL AND expires_at > ?'
         )->execute([$at, $internshipId, $at]);
-        $pdo->prepare("DELETE FROM placement_reminder WHERE internship_id = ? AND kind = 'visit_industry_notice'")
-            ->execute([$internshipId]);
+        // A new address gets its own try at once: a failure of the old one no longer holds it back.
+        $pdo->prepare(
+            'DELETE FROM placement_reminder WHERE internship_id = ?'
+            . " AND kind IN ('visit_industry_notice', 'send_failed')"
+        )->execute([$internshipId]);
     }
 
     /**

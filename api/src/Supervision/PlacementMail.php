@@ -28,6 +28,14 @@ use PDO;
  */
 final class PlacementMail
 {
+    /**
+     * An internship whose email was refused rests for a day (a 'send_failed' row), so a bad address never holds
+     * the head of the queue and blocks the interns behind it.
+     */
+    private const NOT_RESTING = " AND NOT EXISTS (SELECT 1 FROM placement_reminder f WHERE f.internship_id = i.id"
+        . " AND f.kind = 'send_failed' AND f.sent_at > ?)";
+    private const REST_SECONDS = 86400;
+
     private int $sent = 0;
     private int $failed = 0;
     private int $max = 0;
@@ -94,7 +102,7 @@ final class PlacementMail
             if ($this->full()) {
                 break;
             }
-            $this->attempt(function () use ($i): bool {
+            $this->attempt($i['id'], function () use ($i): bool {
                 // Another run may have sent it since the list was read: lock the internship and look again.
                 $fresh = Internships::find($this->pdo, $this->org, $i['id'], true);
                 if ($fresh === null || !$this->linkStillDue($fresh)) {
@@ -115,7 +123,7 @@ final class PlacementMail
             if ($this->full()) {
                 break;
             }
-            $this->attempt(function () use ($i): bool {
+            $this->attempt($i['id'], function () use ($i): bool {
                 if (!$this->remember($i, 'student_notice')) {
                     return false;
                 }
@@ -140,11 +148,11 @@ final class PlacementMail
             Internships::SELECT . ' WHERE i.organisation_id = ? AND i.uni_supervisor_id IS NOT NULL'
             . " AND i.end_date >= ? AND u.email IS NOT NULL AND u.email <> ''"
             . ' AND NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
-            . " AND m.kind = 'student_notice')"
+            . " AND m.kind = 'student_notice')" . self::NOT_RESTING
             . ($only === null ? '' : ' AND i.id = ?')
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
-        $stmt->execute(array_merge([$this->org, $this->today()], $only === null ? [] : [$only]));
+        $stmt->execute(array_merge([$this->org, $this->today(), $this->restSince()], $only === null ? [] : [$only]));
 
         return array_values(array_map(Internships::shape(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
@@ -167,12 +175,13 @@ final class PlacementMail
             . ' (SELECT COUNT(*) FROM report_duty_link l WHERE l.internship_id = i.id) AS total' . Internships::FROM
             . ' WHERE i.organisation_id = ? AND i.placement_submitted_at IS NOT NULL AND i.start_date <= ?'
             . ' AND i.end_date >= ? AND NOT EXISTS (SELECT 1 FROM report_duty r WHERE r.internship_id = i.id)'
+            . self::NOT_RESTING
             . ($only === null ? '' : ' AND i.id = ?')
             // Filter before the LIMIT, so interns already at the limit never crowd out the ones still due.
             . ' HAVING sent < ? AND total < ? AND (last_sent IS NULL OR last_sent <= ?)'
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
-        $stmt->execute(array_merge([$this->org, $from, $today], $only === null ? [] : [$only], [
+        $stmt->execute(array_merge([$this->org, $from, $today, $this->restSince()], $only === null ? [] : [$only], [
             $this->settings->int('report_duty_max_emails'),
             2 * $this->settings->int('report_duty_max_emails'),
             gmdate('Y-m-d H:i:s', $this->now - $this->settings->int('report_duty_resend_days') * 86400),
@@ -241,12 +250,12 @@ final class PlacementMail
             . ' AND (i.start_date < ? OR NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
             . " AND m.kind = 'visit_upcoming')))"
             . ' OR NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
-            . " AND m.kind = 'visit_industry_notice'))"
+            . " AND m.kind = 'visit_industry_notice'))" . self::NOT_RESTING
             . ($only === null ? '' : ' AND i.id = ?')
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
         $stmt->execute(array_merge(
-            [$this->org, $latestStart, $today, Internships::addDays($today, -$offset)],
+            [$this->org, $latestStart, $today, Internships::addDays($today, -$offset), $this->restSince()],
             $only === null ? [] : [$only]
         ));
         $due = [];
@@ -272,7 +281,7 @@ final class PlacementMail
             $this->remind($i, $dueOn, $overdue);
         }
         if (!$noticeSent) {
-            $this->attempt(function () use ($i, $dueOn): bool {
+            $this->attempt($i['id'], function () use ($i, $dueOn): bool {
                 if (!$this->remember($i, 'visit_industry_notice')) {
                     return false;
                 }
@@ -287,7 +296,7 @@ final class PlacementMail
     /** @param Internship $i */
     private function remind(array $i, string $dueOn, bool $overdue): void
     {
-        $this->attempt(function () use ($i, $dueOn, $overdue): bool {
+        $this->attempt($i['id'], function () use ($i, $dueOn, $overdue): bool {
             // Late: the "coming up" reminder is past, so it is marked too and never sent after this one.
             if (!$this->remember($i, $overdue ? 'visit_overdue' : 'visit_upcoming')) {
                 return false; // another run got there first
@@ -319,11 +328,12 @@ final class PlacementMail
 
     /**
      * One email in its own transaction: a refused email rolls back its row and the run goes on. The work returns
-     * false when it found nothing left to send. Logs the internship and the error kind only, never an address.
+     * false when it found nothing left to send. A failure lets the internship rest (NOT_RESTING). Logs the
+     * internship and the error kind only, never an address.
      *
      * @param \Closure(): bool $send
      */
-    private function attempt(\Closure $send): void
+    private function attempt(int $internshipId, \Closure $send): void
     {
         if ($this->full()) {
             return;
@@ -334,19 +344,23 @@ final class PlacementMail
             }
         } catch (\Throwable $e) {
             $this->failed++;
-            error_log('placement mail: one email not sent (' . $e::class . ')');
+            error_log("placement mail: one email for internship $internshipId not sent (" . $e::class . ')');
+            $this->pdo->prepare(
+                'INSERT INTO placement_reminder (internship_id, kind, organisation_id, sent_at)'
+                . " VALUES (?, 'send_failed', ?, ?) ON DUPLICATE KEY UPDATE sent_at = VALUES(sent_at)"
+            )->execute([$internshipId, $this->org, gmdate('Y-m-d H:i:s', $this->now)]);
         }
     }
 
-    /**
-     * Done when $max emails went out. Failures count too, so a dead mail server (nothing sent) stops after $max
-     * tries; while emails do go out, a few refused addresses get a larger budget so they never block the rest.
-     */
+    /** The run's limit counts tries, failed ones too: a dead mail server must not keep one request busy. */
     private function full(): bool
     {
-        return $this->sent >= $this->max
-            || ($this->sent === 0 && $this->failed >= $this->max)
-            || $this->failed >= 3 * $this->max;
+        return $this->sent + $this->failed >= $this->max;
+    }
+
+    private function restSince(): string
+    {
+        return gmdate('Y-m-d H:i:s', $this->now - self::REST_SECONDS);
     }
 
     private function service(): ReportDutyService
