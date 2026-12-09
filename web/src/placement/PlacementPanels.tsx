@@ -4,6 +4,7 @@ import { apiGet, useLoad } from '../api';
 import type { Me } from '../auth';
 import { dateLabel } from '../profile/types';
 import { LoadError, SkeletonLines } from '../ui/parts';
+import { StudentSupervision } from '../supervision/StudentSupervision';
 import { PlacementForm } from './PlacementForm';
 import { SatisfactionForm } from './SatisfactionForm';
 import { FIELD_LABEL, REASON_LABEL, changeValue, type Change, type MyPlacement } from './types';
@@ -28,6 +29,9 @@ export function PlacementPanel({
   const { placement } = mine;
   return (
     <div className="stack">
+      {placement?.placement_submitted_at && mine.supervision && (
+        <StudentSupervision supervision={mine.supervision} internshipId={placement.id} startDate={placement.start_date} />
+      )}
       <section className="panel panel-pad stack" aria-labelledby="pl-h">
         <div>
           <h2 id="pl-h">{placement?.placement_submitted_at ? 'Your placement' : 'Placement form'}</h2>
@@ -40,6 +44,7 @@ export function PlacementPanel({
         <PlacementForm
           key={placement?.placement_submitted_at ?? 'new'}
           placement={placement}
+          student={mine.student}
           businessNatures={mine.business_natures}
           csrf={me.csrf_token}
           onSaved={onSaved}

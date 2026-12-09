@@ -187,6 +187,18 @@ final class SupervisionTest extends HttpTestCase
         $this->assertSame('2027-01-15', $this->body($signed)['reported_on'], "today's Malaysia date");
     }
 
+    public function testNobodySignsBeforeTheStartDay(): void
+    {
+        $id = $this->student(['start_date' => '2027-01-25', 'batch_month' => 1]);
+        $this->signInAs('admin', 'admin');
+        $this->assertSame(200, $this->json('POST', "/api/supervision/$id/report-duty")->status);
+        $token = $this->lastReportToken();
+        $this->signOutLocally();
+        $early = $this->json('POST', "/api/report-duty/$token", self::SIGN + ['signature' => FakePng::dataUrl()]);
+        $this->assertError($early, 400, 'VALIDATION');
+        $this->assertSame(0, $this->countRows('SELECT COUNT(*) FROM report_duty'), 'no future "reported on" date');
+    }
+
     public function testNoEmailBeforeTheStartDayThenRemindersUpToTheLimit(): void
     {
         $this->student(['start_date' => '2027-01-25', 'batch_month' => 1]);

@@ -1,4 +1,5 @@
 // Placement (industry visit), change history and satisfaction survey as api/src/Placement returns them.
+import type { MySupervision } from '../supervision/types';
 
 export type ChangeReason = 'company_change' | 'date_change' | 'supervisor_hr_update' | 'allowance_role_update' | 'correction';
 
@@ -58,10 +59,25 @@ export interface Change {
 }
 
 export interface MyPlacement {
+  /** The student as the Google directory knows them; programme is typed on the form (not in the directory). */
+  student: { display_name?: string; matric_no?: string | null; faculty?: string | null; programme?: string | null };
   placement: Placement | null;
   satisfaction: Satisfaction | null;
   changes: Change[];
   business_natures: string[];
+  supervision?: MySupervision | null;
+}
+
+/** A company earlier interns sent, to fill in the address in one tap (GET /api/placement/companies). */
+export interface KnownCompany {
+  company: string;
+  business_nature: string | null;
+  company_address_1: string | null;
+  company_address_2: string | null;
+  company_address_3: string | null;
+  company_postcode: string | null;
+  company_state: string | null;
+  company_country: string | null;
 }
 
 export interface PlacementRow {

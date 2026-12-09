@@ -7,6 +7,7 @@ import { can, type Me } from '../auth';
 import { PlacementsAdmin } from '../placement/PlacementsAdmin';
 import { SatisfactionAdmin } from '../placement/SatisfactionAdmin';
 import { PageHead } from '../shell/Shell';
+import { SupervisionAdmin } from '../supervision/SupervisionAdmin';
 import { Empty, LoadError, PersonName, SkeletonLines } from '../ui/parts';
 import { dayLabel, type InternDetail, type InternRow } from './types';
 import { WeekCard, WeekProgress } from './WeekCard';
@@ -14,18 +15,20 @@ import './logbook.css';
 
 /** /internships: logbook progress, and for placement.manage (slice A) every placement and the satisfaction results. */
 export function InternTracker({ me, go }: { me: Me; go: (to: string) => void }) {
-  const [tab, setTab] = useState<'logbook' | 'placements' | 'satisfaction'>('logbook');
+  const [tab, setTab] = useState<'logbook' | 'placements' | 'supervision' | 'satisfaction'>('logbook');
   if (!can(me, 'placement.manage')) return <LogbookProgress go={go} />;
   return (
     <>
-      <PageHead title="Internships">Every intern's placement, logbook progress and satisfaction with their company.</PageHead>
+      <PageHead title="Internships">Every intern's placement, logbook progress, supervisors and satisfaction with their company.</PageHead>
       <div className="tabs" role="tablist" aria-label="Internships">
         <button type="button" role="tab" aria-selected={tab === 'logbook'} onClick={() => setTab('logbook')}>Logbook</button>
         <button type="button" role="tab" aria-selected={tab === 'placements'} onClick={() => setTab('placements')}>Placements</button>
+        <button type="button" role="tab" aria-selected={tab === 'supervision'} onClick={() => setTab('supervision')}>Supervision</button>
         <button type="button" role="tab" aria-selected={tab === 'satisfaction'} onClick={() => setTab('satisfaction')}>Satisfaction</button>
       </div>
       {tab === 'logbook' && <LogbookProgress go={go} withHead={false} />}
       {tab === 'placements' && <PlacementsAdmin />}
+      {tab === 'supervision' && <SupervisionAdmin me={me} go={go} />}
       {tab === 'satisfaction' && <SatisfactionAdmin />}
     </>
   );

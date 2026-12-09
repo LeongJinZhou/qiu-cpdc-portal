@@ -60,6 +60,7 @@ const GROUPS: { label: string; paths: string[] }[] = [
       '/career-path'],
   },
   { label: 'Opportunities', paths: ['/jobs', '/workshops', '/network', '/interview'] },
+  { label: 'Supervision', paths: ['/supervision'] },
   {
     label: 'CPDC',
     paths: ['/analytics', '/alumni', '/people', '/registrations', '/internships', '/showcase', '/employers', '/learning-checks',

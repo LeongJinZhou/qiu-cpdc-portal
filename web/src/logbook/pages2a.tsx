@@ -10,12 +10,17 @@ import { MyProject } from '../showcase/MyProject';
 import { ProjectPage, TalentFeed } from '../showcase/TalentFeed';
 import { InternDetailPage, InternTracker } from './InternTracker';
 import { LogbookPage } from './LogbookPage';
+import { MySupervision } from '../supervision/MySupervision';
+import { ReportDutyPrint } from '../supervision/ReportDutyPrint';
+import { ReportDutySign } from '../supervision/ReportDutySign';
 import { SupervisorReview } from './SupervisorReview';
 
 /** The supervisor's review page: open to anyone holding a link. */
 export function publicPage2a(path: string): ReactNode | null {
   const token = /^\/review\/([A-Za-z0-9_-]{43})$/.exec(path)?.[1];
-  return token ? <SupervisorReview token={token} /> : null;
+  if (token) return <SupervisorReview token={token} />;
+  const signToken = /^\/report-duty\/([A-Za-z0-9_-]{43})$/.exec(path)?.[1];
+  return signToken ? <ReportDutySign token={signToken} /> : null;
 }
 
 /** A signed-in page of slice 2a and the nav item it belongs to, or null for any other path. */
@@ -40,6 +45,14 @@ export function signedInPage2a(path: string, me: Me, go: (to: string) => void): 
       return id && can(me, 'assessment.take') ? { nav: '/assessments', element: <OwnReportPage key={id} id={id} go={go} /> } : null;
     case 'assessment-insights':
       return id && can(me, 'assessment.manage') ? { nav: '/assessment-builder', element: <AssessmentInsightsPage key={id} id={id} go={go} /> } : null;
+    // A university supervisor's interns, and the signed report duty form (the API decides who may read it).
+    case 'supervision':
+      return rest ? null : page('placement.supervise', <MySupervision me={me} go={go} />);
+    case 'report-duty-form': {
+      if (!id) return null;
+      const nav = can(me, 'placement.manage') ? '/internships' : can(me, 'placement.supervise') ? '/supervision' : '/logbook';
+      return { nav, element: <ReportDutyPrint key={id} id={id} /> };
+    }
     case 'assessment-builder':
       return page(
         'assessment.manage',

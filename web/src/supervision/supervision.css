@@ -1,0 +1,716 @@
+/* Report duty form, signature box, university supervisor visits and CPDC's supervision tracker. */
+
+/* --- Signature box: the one product moment. Paper-white, a baseline like the paper form, ink that feels like a pen. */
+.sig {
+  display: grid;
+  gap: 10px;
+}
+
+.sig-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sig-modes .btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.sig-box {
+  position: relative;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.sig-box:hover {
+  border-color: var(--faint);
+}
+
+.sig-box.sig-inked {
+  border-style: solid;
+  border-color: var(--line-strong);
+}
+
+.sig-box.sig-invalid {
+  border-color: var(--crimson);
+}
+
+.sig-box canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 900 / 260;
+  border-radius: inherit;
+  touch-action: none;
+}
+
+.sig-box canvas.sig-pen {
+  cursor: crosshair;
+}
+
+.sig-line {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 24%;
+  border-bottom: 1px solid var(--line-strong);
+  pointer-events: none;
+}
+
+.sig-placeholder {
+  position: absolute;
+  left: 4%;
+  bottom: calc(24% + 8px);
+  color: var(--faint);
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+/* --- The industry supervisor's page (public, from the emailed link). */
+.rd-form h1 {
+  margin-bottom: 6px;
+}
+
+.rd-part {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+.rd-part h2 {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  margin: 0 0 12px;
+}
+
+.rd-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+}
+
+.rd-facts dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.rd-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.rd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.rd-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.rd-choice legend {
+  font-weight: 550;
+  margin-bottom: 10px;
+}
+
+.rd-error {
+  margin: 0;
+  color: var(--crimson);
+  font-size: 0.84rem;
+}
+
+.rd-done {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 8px;
+  text-align: center;
+  color: var(--muted);
+  animation: rd-rise 450ms var(--ease-out) both;
+}
+
+.rd-done svg {
+  color: var(--ok);
+}
+
+.rd-done h1 {
+  color: var(--ink);
+}
+
+@keyframes rd-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (max-width: 560px) {
+  .rd-facts,
+  .rd-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- The signed form as an A4 sheet; print shows only the sheet. */
+.rd-print-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rd-sheet {
+  max-width: 820px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  padding: 36px 40px;
+  display: grid;
+  gap: 22px;
+}
+
+.rd-sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 14px;
+}
+
+.rd-sheet-head img {
+  height: 40px;
+  width: auto;
+}
+
+.rd-sheet-head h1 {
+  font-size: 1.5rem;
+  margin: 0;
+  text-align: right;
+}
+
+.rd-sheet-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  text-align: right;
+}
+
+.rd-sheet h2 {
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.rd-sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.rd-sheet-table th,
+.rd-sheet-table td {
+  border: 1px solid var(--line-strong);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.rd-sheet-table th {
+  width: 32%;
+  font-weight: 550;
+  background: var(--surface-2);
+}
+
+.rd-sheet-table td {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.rd-sheet-confirm p {
+  margin: 0 0 12px;
+}
+
+.rd-sheet-sign {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+}
+
+.rd-sheet-sign img {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.rd-sheet-signer {
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+}
+
+.rd-sheet-sign dl {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.rd-sheet-sign dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.rd-sheet-sign dd {
+  margin: 0;
+}
+
+.rd-sheet-foot {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .rd-sheet {
+    padding: 20px 16px;
+  }
+
+  .rd-sheet-head h1,
+  .rd-sheet-head p {
+    text-align: left;
+  }
+
+  .rd-sheet-table th {
+    width: 40%;
+  }
+
+  .rd-sheet-sign {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 16mm;
+  }
+
+  body.rd-print-page {
+    background: #fff;
+  }
+
+  body.rd-print-page * {
+    visibility: hidden;
+  }
+
+  body.rd-print-page .rd-sheet,
+  body.rd-print-page .rd-sheet * {
+    visibility: visible;
+  }
+
+  body.rd-print-page .rd-sheet {
+    position: absolute;
+    inset: 0 0 auto 0;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    font-size: 10.5pt;
+  }
+}
+
+/* --- Shared by the staff page and the tracker. */
+.su-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.su-h2 {
+  font-family: var(--font-heading);
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.su-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.su-visit {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.su-visit p {
+  margin: 0;
+}
+
+.su-visit .badge + .badge {
+  margin-left: 6px;
+}
+
+.su-form {
+  padding: 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.su-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.su-status {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+
+.su-status legend {
+  font-size: 0.86rem;
+  font-weight: 550;
+  margin-bottom: 8px;
+}
+
+/* --- A university supervisor's interns. */
+.su-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.su-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.su-card-head p {
+  margin: 4px 0 0;
+}
+
+.su-chips,
+.su-row-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.su-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.su-facts dt,
+.su-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.su-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.su-contact {
+  display: grid;
+  gap: 2px;
+}
+
+.su-contact a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+/* --- CPDC's tracker. */
+.su-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.su-message .notice {
+  flex: 1;
+}
+
+.su-bulk {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--surface);
+  animation: su-in 180ms var(--ease-out) both;
+}
+
+.su-bulk .btn-quiet {
+  color: var(--surface);
+}
+
+.su-assign {
+  padding: 18px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  animation: su-in 200ms var(--ease-out) both;
+}
+
+@keyframes su-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.su-all {
+  font-size: 0.9rem;
+}
+
+.su-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.su-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-areas:
+    'pick who where uni state'
+    '. actions actions actions actions';
+  gap: 10px 16px;
+  align-items: start;
+  padding: 16px 4px;
+  border-top: 1px solid var(--line);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.su-row-picked {
+  background: var(--crimson-tint);
+}
+
+.su-pick {
+  grid-area: pick;
+  padding-top: 6px;
+  cursor: pointer;
+}
+
+.su-pick input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--crimson);
+}
+
+.su-row-who {
+  grid-area: who;
+  display: grid;
+  gap: 4px;
+}
+
+.su-row-where {
+  grid-area: where;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.su-row-uni {
+  grid-area: uni;
+}
+
+.su-row-state {
+  grid-area: state;
+  align-content: start;
+}
+
+.su-row-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.su-row-wide {
+  grid-column: 2 / -1;
+}
+
+.su-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 18px;
+  margin-top: 6px;
+}
+
+/* --- Staff picker. */
+.sp-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sp-search > svg:first-child {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.sp-search .input {
+  padding-left: 36px;
+}
+
+.sp-search .spinner,
+.sp-search > svg:last-child:not(:first-child) {
+  position: absolute;
+  right: 12px;
+}
+
+.sp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.sp-none {
+  padding: 8px 4px;
+}
+
+.sp-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.sp-item:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.sp-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.sp-item[aria-pressed='true'] {
+  border-color: var(--crimson);
+  background: var(--crimson-tint);
+}
+
+.sp-who {
+  display: grid;
+  min-width: 0;
+}
+
+.sp-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-count {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .su-row {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'pick who where'
+      '. uni state'
+      '. actions actions';
+  }
+
+  .su-facts,
+  .su-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .su-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-areas:
+      'pick who'
+      '. where'
+      '. uni'
+      '. state'
+      '. actions';
+  }
+
+  .su-facts,
+  .su-settings-grid,
+  .su-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-done,
+  .su-bulk,
+  .su-assign {
+    animation: none;
+  }
+}

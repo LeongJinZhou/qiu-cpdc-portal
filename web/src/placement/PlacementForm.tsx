@@ -1,12 +1,16 @@
 // The student's placement (industry visit) form, in four groups. Once submitted, a change needs a reason; the server
 // keeps the old and new values for CPDC.
-import { Building2, CalendarRange, Contact, UserRoundCheck } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { ApiFailure, apiWrite } from '../api';
+import { Building2, CalendarRange, Contact, GraduationCap, MapPin, UserRoundCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { ApiFailure, apiGet, apiWrite, useLoad } from '../api';
 import { errorText, Notice, Spinner } from '../ui/parts';
-import { MALAYSIAN_STATES, REASON_LABEL, monthName, type ChangeReason, type MyPlacement, type Placement } from './types';
+import { stateForPostcode } from './postcode';
+import { MALAYSIAN_STATES, REASON_LABEL, monthName, type ChangeReason, type KnownCompany, type MyPlacement, type Placement } from './types';
+
+type Student = MyPlacement['student'];
 
 interface Draft {
+  programme: string;
   company: string;
   business_nature: string;
   company_address_1: string;
@@ -32,9 +36,10 @@ interface Draft {
   remarks: string;
 }
 
-function draftFrom(p: Placement | null): Draft {
+function draftFrom(p: Placement | null, student: Student): Draft {
   const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
   return {
+    programme: text(student.programme),
     company: text(p?.company),
     business_nature: text(p?.business_nature),
     company_address_1: text(p?.company_address_1),
@@ -63,23 +68,48 @@ function draftFrom(p: Placement | null): Draft {
 
 export function PlacementForm({
   placement,
+  student,
   businessNatures,
   csrf,
   onSaved,
   onCancel,
 }: {
   placement: Placement | null;
+  student: Student;
   businessNatures: string[];
   csrf: string;
   onSaved: (mine: MyPlacement) => void;
   onCancel?: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(placement));
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(placement, student));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field: string | null; text: string } | null>(null);
   const submitted = placement?.placement_submitted_at != null;
   const set = <K extends keyof Draft>(key: K) => (value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const emailChanged = placement !== null && draft.supervisor_email.trim().toLowerCase() !== placement.supervisor_email;
+
+  // A Malaysian postcode names its state: fill the state while it is empty or was filled this way.
+  const setPostcode = (value: string) =>
+    setDraft((d) => {
+      const before = stateForPostcode(d.company_postcode);
+      const after = d.company_country.trim().toLowerCase() === 'malaysia' ? stateForPostcode(value) : null;
+      const fill = after && (d.company_state === '' || d.company_state === before);
+      return { ...d, company_postcode: value, ...(fill ? { company_state: after } : {}) };
+    });
+
+  // A company earlier interns sent: take its name and address in one tap.
+  const useCompany = (c: KnownCompany) =>
+    setDraft((d) => ({
+      ...d,
+      company: c.company,
+      business_nature: c.business_nature && businessNatures.includes(c.business_nature) ? c.business_nature : d.business_nature,
+      company_address_1: c.company_address_1 ?? '',
+      company_address_2: c.company_address_2 ?? '',
+      company_address_3: c.company_address_3 ?? '',
+      company_postcode: c.company_postcode ?? '',
+      company_state: c.company_state ?? '',
+      company_country: c.company_country ?? d.company_country,
+    }));
 
   // The batch is usually the month the placement starts: fill it in once, the student can change it.
   const setStart = (value: string) =>
@@ -94,6 +124,7 @@ export function PlacementForm({
     setBusy(true);
     setError(null);
     const body: Record<string, unknown> = {
+      programme: draft.programme.trim(),
       company: draft.company.trim(),
       business_nature: draft.business_nature,
       company_address_1: draft.company_address_1.trim(),
@@ -131,9 +162,31 @@ export function PlacementForm({
 
   return (
     <form className="stack pl-form" onSubmit={save} noValidate>
+      <Group icon={<GraduationCap size={17} aria-hidden="true" />} title="You">
+        <dl className="pl-student">
+          <div>
+            <dt>Name</dt>
+            <dd>{student.display_name || 'Not on record'}</dd>
+          </div>
+          <div>
+            <dt>Student number</dt>
+            <dd className="num">{student.matric_no || 'Not on record'}</dd>
+          </div>
+          <div>
+            <dt>Faculty</dt>
+            <dd>{student.faculty || 'Not on record'}</dd>
+          </div>
+        </dl>
+        {field('programme', 'Programme', { maxLength: 200, placeholder: 'For example Bachelor of Computer Science (Hons)' })}
+        <p className="hint">Name, student number and faculty come from your QIU Google account. Ask CPDC if one is wrong.</p>
+      </Group>
+
       <Group icon={<Building2 size={17} aria-hidden="true" />} title="Company and address">
         <div className="grid-2">
-          {field('company', 'Company', { autoComplete: 'organization' })}
+          <div className="stack pl-company">
+            {field('company', 'Company', { autoComplete: 'organization' })}
+            <CompanyMatches typed={draft.company} current={draft.company_address_1} onUse={useCompany} />
+          </div>
           <div className="field">
             <label htmlFor="pl-nature">Nature of business</label>
             <select id="pl-nature" className="select" required value={draft.business_nature} aria-invalid={bad('business_nature')} onChange={(e) => set('business_nature')(e.target.value)}>
@@ -148,7 +201,7 @@ export function PlacementForm({
           {field('company_address_3', 'Address line 3 (optional)', { required: false, autoComplete: 'address-line3' })}
         </div>
         <div className="pl-grid-3">
-          {field('company_postcode', 'Postcode', { autoComplete: 'postal-code', inputMode: 'numeric' })}
+          <Field id="pl-company_postcode" label="Postcode" value={draft.company_postcode} onChange={setPostcode} invalid={bad('company_postcode')} autoComplete="postal-code" inputMode="numeric" maxLength={20} />
           {field('company_state', 'State', { list: 'pl-states', autoComplete: 'address-level1' })}
           {field('company_country', 'Country', { autoComplete: 'country-name' })}
         </div>
@@ -195,7 +248,7 @@ export function PlacementForm({
       <Group icon={<UserRoundCheck size={17} aria-hidden="true" />} title="Industry supervisor">
         <div className="pl-grid-3">
           {field('supervisor_name', "Supervisor's name")}
-          {field('supervisor_email', "Supervisor's work email", { type: 'email', hint: 'Each logbook week goes here as a link. No account needed.' })}
+          {field('supervisor_email', "Supervisor's work email", { type: 'email', hint: 'The report duty form and each logbook week go here as links. No account needed.' })}
           {field('supervisor_phone', "Supervisor's phone", { type: 'tel' })}
         </div>
         {emailChanged && (
@@ -231,6 +284,39 @@ export function PlacementForm({
         )}
       </div>
     </form>
+  );
+}
+
+/** Companies earlier interns sent whose name holds what the student typed: one tap fills the address. */
+function CompanyMatches({ typed, current, onUse }: { typed: string; current: string; onUse: (c: KnownCompany) => void }) {
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setQ(typed.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [typed]);
+  const search = q.length >= 2;
+  const found = useLoad(`companies:${search ? q : ''}`, () =>
+    search ? apiGet<{ items: KnownCompany[] }>('/api/placement/companies', { q }) : Promise.resolve({ items: [] as KnownCompany[] }),
+  );
+  const items = (found.data?.items ?? []).filter((c) => !(c.company === typed.trim() && (c.company_address_1 ?? '') === current)).slice(0, 4);
+  if (!search || items.length === 0) return null;
+  return (
+    <div className="pl-matches" aria-live="polite">
+      <span className="hint">Other interns went here. Use one to fill in the address:</span>
+      <ul>
+        {items.map((c) => (
+          <li key={c.company}>
+            <button type="button" className="pl-match" onClick={() => onUse(c)}>
+              <MapPin size={14} aria-hidden="true" />
+              <span>
+                <strong>{c.company}</strong>
+                <span className="muted"> {[c.company_postcode, c.company_state, c.company_country].filter(Boolean).join(', ')}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

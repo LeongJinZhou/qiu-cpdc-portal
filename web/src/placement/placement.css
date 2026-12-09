@@ -354,6 +354,82 @@
   }
 }
 
+/* The student's own details at the top of the placement form: read only, from the Google directory. */
+.pl-student {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+}
+
+.pl-student dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pl-student dd {
+  margin: 2px 0 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .pl-student {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Companies earlier interns sent, under the company field. */
+.pl-company {
+  gap: 8px;
+}
+
+.pl-matches {
+  display: grid;
+  gap: 6px;
+}
+
+.pl-matches ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.pl-match {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.pl-match svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.pl-match:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.pl-match:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
 /* Company names wrap at word breaks, never mid-word; the table scrolls inside its panel on phones instead. */
 .pl-table td:first-child {
   min-width: 160px;

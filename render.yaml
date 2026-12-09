@@ -63,6 +63,20 @@ services:
       # Exabytes uses MAIL_DRIVER=mail with MAIL_FROM. (A Blueprint refuses empty values, so MAIL_FROM is left out.)
       - key: MAIL_DRIVER
         value: log
+      # Real email from Render: set MAIL_DRIVER to smtp, MAIL_FROM, and the SMTP settings below in the dashboard.
+      # The founder types the host, user and password; they are never in git.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_ENCRYPTION
+        value: tls
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: QIU Career Centre
       # Interview practice feedback. Empty key: the screen says "not set up yet".
       - key: AI_DRIVER
         value: anthropic

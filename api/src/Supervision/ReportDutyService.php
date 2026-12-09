@@ -115,14 +115,11 @@ final class ReportDutyService
             $i = Internships::find($this->pdo, (int) $link['organisation_id'], (int) $link['internship_id'], true)
                 ?? throw new \LogicException('link without internship');
             $today = $this->today();
-            if (($body['reported_on_start'] ?? false) === true) {
-                $reportedOn = $i['start_date'];
-            } elseif ($today >= $i['start_date']) {
-                $reportedOn = $today;
-            } else {
+            if ($today < $i['start_date']) {
                 throw ApiError::validation('reported_on_start', 'The internship starts on '
                     . Internships::dateText($i['start_date']) . ': sign on the day the student reports.');
             }
+            $reportedOn = ($body['reported_on_start'] ?? false) === true ? $i['start_date'] : $today;
             $at = self::dbTime($this->now);
             $this->pdo->prepare('UPDATE report_duty_link SET used_at = ? WHERE id = ?')->execute([$at, $link['id']]);
             $this->pdo->prepare(
