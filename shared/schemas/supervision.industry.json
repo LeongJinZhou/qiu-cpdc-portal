@@ -6,7 +6,7 @@
   "properties": {
     "supervisor_name": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
     "supervisor_email": { "type": "string", "format": "email", "maxLength": 254 },
-    "supervisor_phone": { "type": "string", "pattern": "^[0-9+() -]{6,40}$" },
+    "supervisor_phone": { "type": "string", "pattern": "^(?=(?:[^0-9]*[0-9]){6})[0-9+() -]{6,40}$" },
     "remarks": { "type": "string", "maxLength": 500 }
   }
 }

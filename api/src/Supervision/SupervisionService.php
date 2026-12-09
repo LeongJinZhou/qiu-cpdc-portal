@@ -8,7 +8,6 @@ use Cpdc\Audit\Audit;
 use Cpdc\Db\Transaction;
 use Cpdc\Http\ApiError;
 use Cpdc\Logbook\Mail\Mailer;
-use Cpdc\Logbook\ReviewLink;
 use Cpdc\Placement\PlacementForm;
 use PDO;
 
@@ -106,7 +105,7 @@ final class SupervisionService
         $email = strtolower(trim((string) $body['supervisor_email']));
         Transaction::run($this->pdo, function () use ($admin, $org, $internshipId, $body, $email): void {
             $stmt = $this->pdo->prepare(
-                'SELECT id, ' . implode(', ', PlacementForm::FIELDS) . ' FROM internship'
+                'SELECT id, student_id, ' . implode(', ', PlacementForm::FIELDS) . ' FROM internship'
                 . ' WHERE id = ? AND organisation_id = ? FOR UPDATE'
             );
             $stmt->execute([$internshipId, $org]);
@@ -114,6 +113,7 @@ final class SupervisionService
             if (!is_array($row)) {
                 throw new ApiError(404, 'NOT_FOUND', 'Not found.');
             }
+            ReportDutyService::assertNotStudentsOwn($this->pdo, (int) $row['student_id'], $email);
             $old = PlacementForm::fromRow($row);
             $new = array_merge($old, [
                 'supervisor_name' => trim((string) $body['supervisor_name']),
@@ -135,15 +135,7 @@ final class SupervisionService
                 . ($remarks === '' ? '' : ' ' . $remarks), 0, 1000), json_encode($old, JSON_THROW_ON_ERROR),
                 json_encode($new, JSON_THROW_ON_ERROR), gmdate('Y-m-d H:i:s', $this->now)]);
             if ($old['supervisor_email'] !== $email) {
-                ReviewLink::voidUnused($this->pdo, $internshipId);
-                $at = gmdate('Y-m-d H:i:s', $this->now);
-                $this->pdo->prepare(
-                    'UPDATE report_duty_link SET expires_at = ? WHERE internship_id = ? AND used_at IS NULL'
-                    . ' AND expires_at > ?'
-                )->execute([$at, $internshipId, $at]);
-                $this->pdo->prepare(
-                    "DELETE FROM placement_reminder WHERE internship_id = ? AND kind = 'visit_industry_notice'"
-                )->execute([$internshipId]);
+                ReportDutyService::supervisorChanged($this->pdo, $internshipId, $this->now);
             }
             Audit::log($this->pdo, $admin, 'placement.industry_supervisor', "internship:$internshipId");
         });
@@ -221,7 +213,7 @@ final class SupervisionService
             [$subject, $text] = MailText::assigned($supervisor['display_name'], $interns, $this->appUrl, $visitOffset);
             $this->mailer->send($supervisor['email'], $subject, $text);
         } catch (\Throwable $e) {
-            error_log('supervision: assignment notice not sent: ' . $e->getMessage());
+            error_log('supervision: assignment notice not sent (' . $e::class . ')');
         }
     }
 }

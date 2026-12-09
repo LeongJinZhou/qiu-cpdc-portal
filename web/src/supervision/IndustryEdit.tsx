@@ -5,7 +5,8 @@ import { apiWrite } from '../api';
 import { errorText, Notice, Spinner } from '../ui/parts';
 import type { SupervisedIntern } from './types';
 
-const PHONE = /^[0-9+() -]{6,40}$/;
+// At least six digits, so "------" is not a phone number (the server's schema says the same).
+const PHONE = /^(?=(?:[^0-9]*[0-9]){6})[0-9+() -]{6,40}$/;
 
 export function IndustryEdit({ intern, csrf, onDone, onCancel }: { intern: SupervisedIntern; csrf: string; onDone: () => void; onCancel: () => void }) {
   const s = intern.industry_supervisor;

@@ -6,8 +6,8 @@
   "properties": {
     "supervisor_name": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
     "supervisor_designation": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
-    "supervisor_phone": { "type": "string", "pattern": "^[0-9+() -]{6,40}$" },
-    "supervisor_fax": { "type": "string", "pattern": "^([0-9+() -]{6,40})?$" },
+    "supervisor_phone": { "type": "string", "pattern": "^(?=(?:[^0-9]*[0-9]){6})[0-9+() -]{6,40}$" },
+    "supervisor_fax": { "type": "string", "pattern": "^((?=(?:[^0-9]*[0-9]){6})[0-9+() -]{6,40})?$" },
     "duties": { "type": "string", "minLength": 10, "maxLength": 5000, "pattern": "\\S" },
     "reported_on_start": { "type": "boolean" },
     "confirm": { "const": true },

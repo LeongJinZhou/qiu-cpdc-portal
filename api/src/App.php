@@ -42,6 +42,10 @@ use Cpdc\Workshops\WorkshopController;
 final class App
 {
     private ?PDO $pdo = null;
+    /** serve() sets it: due placement emails wait until the response is sent. */
+    private bool $deferMail = false;
+    /** The organisation whose due emails run after this response, if any. */
+    private ?int $mailOrg = null;
     private ?Access $access = null;
 
     /** @var array<int, Settings> loaded once per request per organisation */
@@ -239,14 +243,49 @@ final class App
             Session::close();
         }
         // No cron: each signed-in page load (GET /api/me) gives the due placement emails a turn (throttled inside).
+        // serve() runs it after the page has its answer; a direct handle() call (tests) runs it here.
         if ($req->method === 'GET' && $req->path === '/api/me' && $req->user !== null && $response->status === 200) {
-            \Cpdc\Supervision\PlacementMail::whenDue($this, $req->user['organisation_id']);
+            if ($this->deferMail) {
+                $this->mailOrg = $req->user['organisation_id'];
+            } else {
+                \Cpdc\Supervision\PlacementMail::whenDue($this, $req->user['organisation_id']);
+            }
         }
         if ($req->method === 'HEAD') {
             $response = new Response($response->status, '', $response->headers);
         }
 
         return SecurityHeaders::apply($response);
+    }
+
+    /**
+     * The front controller's entry: answers the request, closes the connection, then sends any due placement
+     * emails, so a slow mail server never holds up the page.
+     */
+    public function serve(Request $req): void
+    {
+        $this->deferMail = true;
+        $response = $this->handle($req);
+        if ($this->mailOrg === null) {
+            $response->send();
+
+            return;
+        }
+        // The browser stops waiting once it has Content-Length bytes; the work below runs after that.
+        (new Response($response->status, $response->body, $response->headers + [
+            'Content-Length' => (string) strlen($response->body),
+            'Connection' => 'close',
+        ]))->send();
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        } else {
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+            flush();
+        }
+        \Cpdc\Supervision\PlacementMail::whenDue($this, $this->mailOrg);
     }
 
     public function pdo(): PDO

@@ -11,7 +11,8 @@ import { stampLabel, type ReportDutyView } from './types';
 import '../auth/auth.css';
 import './supervision.css';
 
-const PHONE = /^[0-9+() -]{6,40}$/;
+// At least six digits, so "------" is not a phone number (the server's schema says the same).
+const PHONE = /^(?=(?:[^0-9]*[0-9]){6})[0-9+() -]{6,40}$/;
 
 interface Signed {
   student_name: string;
@@ -72,11 +73,21 @@ function SignForm({ token, form, onSigned }: { token: string; form: ReportDutyVi
   };
   const missing = Object.values(wrong).some(Boolean) || !confirm || !signature;
   const bad = (field: keyof typeof wrong) => (tried && wrong[field]) || undefined;
+  // A screen reader hears the hint and, once the field is wrong, why.
+  const describe = (field: keyof typeof wrong, hint = false) =>
+    [hint ? `rd-${field}-hint` : '', bad(field) ? `rd-${field}-error` : ''].filter(Boolean).join(' ') || undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
-    if (missing || startsLater) return;
+    if (missing) {
+      // Take the signer to the first thing to fix.
+      const field = (Object.keys(wrong) as (keyof typeof wrong)[]).find((key) => wrong[key]);
+      const target = field ? `rd-${field}` : !signature ? (document.getElementById('sig-typed') ? 'sig-typed' : 'sig-draw') : 'rd-confirm';
+      document.getElementById(target)?.focus();
+      return;
+    }
+    if (startsLater) return;
     setBusy(true);
     setError(null);
     const body = {
@@ -123,20 +134,20 @@ function SignForm({ token, form, onSigned }: { token: string; form: ReportDutyVi
         </dl>
         <div className="rd-grid">
           <Field id="rd-name" label="Your name" error={bad('name') && 'Write your name.'}>
-            <input id="rd-name" className="input" value={name} maxLength={200} autoComplete="name" aria-invalid={bad('name')} onChange={(e) => setName(e.target.value)} />
+            <input id="rd-name" className="input" value={name} maxLength={200} autoComplete="name" aria-invalid={bad('name')} aria-describedby={describe('name')} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field id="rd-designation" label="Your designation" hint="For example HR Manager or Senior Engineer." error={bad('designation') && 'Write your designation.'}>
-            <input id="rd-designation" className="input" value={designation} maxLength={200} autoComplete="organization-title" aria-invalid={bad('designation')} aria-describedby="rd-designation-hint" onChange={(e) => setDesignation(e.target.value)} />
+            <input id="rd-designation" className="input" value={designation} maxLength={200} autoComplete="organization-title" aria-invalid={bad('designation')} aria-describedby={describe('designation', true)} onChange={(e) => setDesignation(e.target.value)} />
           </Field>
           <Field id="rd-phone" label="Phone" error={bad('phone') && 'Use digits, spaces, +, - or brackets.'}>
-            <input id="rd-phone" className="input" type="tel" value={phone} maxLength={40} autoComplete="tel" aria-invalid={bad('phone')} onChange={(e) => setPhone(e.target.value)} />
+            <input id="rd-phone" className="input" type="tel" value={phone} maxLength={40} autoComplete="tel" aria-invalid={bad('phone')} aria-describedby={describe('phone')} onChange={(e) => setPhone(e.target.value)} />
           </Field>
           <Field id="rd-fax" label="Fax (if any)" error={bad('fax') && 'Use digits, spaces, +, - or brackets, or leave it empty.'}>
-            <input id="rd-fax" className="input" type="tel" value={fax} maxLength={40} autoComplete="off" aria-invalid={bad('fax')} onChange={(e) => setFax(e.target.value)} />
+            <input id="rd-fax" className="input" type="tel" value={fax} maxLength={40} autoComplete="off" aria-invalid={bad('fax')} aria-describedby={describe('fax')} onChange={(e) => setFax(e.target.value)} />
           </Field>
         </div>
         <Field id="rd-duties" label="The student's duties" hint="Filled in from the student's placement form. Correct it if needed." error={bad('duties') && 'Describe the duties in a sentence or more.'}>
-          <textarea id="rd-duties" className="textarea" rows={5} maxLength={5000} value={duties} aria-invalid={bad('duties')} aria-describedby="rd-duties-hint" onChange={(e) => setDuties(e.target.value)} />
+          <textarea id="rd-duties" className="textarea" rows={5} maxLength={5000} value={duties} aria-invalid={bad('duties')} aria-describedby={describe('duties', true)} onChange={(e) => setDuties(e.target.value)} />
         </Field>
       </section>
 
@@ -165,13 +176,20 @@ function SignForm({ token, form, onSigned }: { token: string; form: ReportDutyVi
 
       <section className="rd-part stack" aria-labelledby="rd-d">
         <h2 id="rd-d">Signature</h2>
-        <SignaturePad onChange={setSignature} invalid={tried && !signature} />
-        {tried && !signature && <p className="rd-error">Draw your signature, or type your name.</p>}
+        <SignaturePad onChange={setSignature} invalid={tried && !signature} suggested={name.trim()} errorId="rd-sig-error" />
+        {tried && !signature && <p id="rd-sig-error" className="rd-error">Draw your signature, or type your name.</p>}
         <label className="check">
-          <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} aria-invalid={tried && !confirm} />
+          <input
+            id="rd-confirm"
+            type="checkbox"
+            checked={confirm}
+            onChange={(e) => setConfirm(e.target.checked)}
+            aria-invalid={(tried && !confirm) || undefined}
+            aria-describedby={tried && !confirm ? 'rd-confirm-error' : undefined}
+          />
           I confirm that {form.student_name} has reported for duty at {form.company}, and that the details above are correct.
         </label>
-        {tried && !confirm && <p className="rd-error">Tick the box to confirm.</p>}
+        {tried && !confirm && <p id="rd-confirm-error" className="rd-error">Tick the box to confirm.</p>}
       </section>
 
       {error !== null && <Notice tone="error">{errorText(error)}</Notice>}
@@ -216,7 +234,7 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
       <label htmlFor={id}>{label}</label>
       {children}
       {hint && <span id={`${id}-hint`} className="hint">{hint}</span>}
-      {error && <span className="error">{error}</span>}
+      {error && <span id={`${id}-error`} className="error">{error}</span>}
     </div>
   );
 }

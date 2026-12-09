@@ -6,7 +6,7 @@ namespace Cpdc\Placement;
 
 use Cpdc\Db\Transaction;
 use Cpdc\Http\ApiError;
-use Cpdc\Logbook\ReviewLink;
+use Cpdc\Supervision\ReportDutyService;
 use PDO;
 
 /**
@@ -93,6 +93,7 @@ final class PlacementService
         $programme = trim((string) $body['programme']);
         $org = $student['organisation_id'];
         $id = $student['id'];
+        ReportDutyService::assertNotStudentsOwn($this->pdo, $id, (string) $new['supervisor_email']);
 
         Transaction::run($this->pdo, function () use ($org, $id, $new, $reason, $remarks, $programme): void {
             // The programme lives on the career profile (one place for it); it is not part of the placement history.
@@ -133,7 +134,7 @@ final class PlacementService
                     $this->dbNow()]);
             }
             if ($before['supervisor_email'] !== $new['supervisor_email']) {
-                ReviewLink::voidUnused($this->pdo, (int) $old['id']);
+                ReportDutyService::supervisorChanged($this->pdo, (int) $old['id'], $this->now);
             }
         });
 

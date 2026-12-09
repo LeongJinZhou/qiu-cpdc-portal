@@ -51,11 +51,13 @@ export function SettingsPanel({ csrf, onSent }: { csrf: string; onSent: () => vo
         </Notice>
       )}
       {sendError !== null && <Notice tone="error">{errorText(sendError)}</Notice>}
-      {open && (
-        <div id="su-settings">
+      {/* Hidden, not removed, when closed: the form keeps the values just saved. */}
+      {(open || load.data) && (
+        <div id="su-settings" hidden={!open}>
           {load.error && <LoadError error={load.error} onRetry={load.reload} />}
           {!load.data && !load.error && <SkeletonLines lines={4} />}
-          {load.data && <TimingForm key={JSON.stringify(load.data)} initial={load.data} csrf={csrf} onSaved={load.reload} />}
+          {/* The form keeps what was saved; the intern list reloads, as its visit dates follow the timing. */}
+          {load.data && <TimingForm initial={load.data} csrf={csrf} onSaved={onSent} />}
         </div>
       )}
     </section>

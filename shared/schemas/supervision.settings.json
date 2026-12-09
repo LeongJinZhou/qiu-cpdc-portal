@@ -4,7 +4,7 @@
   "additionalProperties": false,
   "required": ["report_duty_offset_days", "report_duty_link_days", "report_duty_resend_days", "report_duty_max_emails", "visit_offset_days", "visit_reminder_days_before"],
   "properties": {
-    "report_duty_offset_days": { "type": "integer", "minimum": -7, "maximum": 60 },
+    "report_duty_offset_days": { "type": "integer", "minimum": 0, "maximum": 60 },
     "report_duty_link_days": { "type": "integer", "minimum": 1, "maximum": 60 },
     "report_duty_resend_days": { "type": "integer", "minimum": 1, "maximum": 30 },
     "report_duty_max_emails": { "type": "integer", "minimum": 1, "maximum": 10 },

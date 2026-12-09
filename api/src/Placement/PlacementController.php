@@ -42,7 +42,7 @@ final class PlacementController
         try {
             PlacementMail::fromApp($app, $user['organisation_id'])->run(self::DUE_NOW_MAX, $id);
         } catch (\Throwable $e) {
-            error_log('placement: due email after save not sent: ' . $e->getMessage());
+            error_log('placement: due email after save not sent (' . $e::class . ')');
         }
 
         return Response::json(self::withSupervision($app, $user, $mine));

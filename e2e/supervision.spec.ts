@@ -55,9 +55,13 @@ async function industrySupervisorSigns(browser: Browser, path: string, size: { w
   // Sign without the details first: the form says what is missing.
   await page.getByRole('button', { name: 'Sign the form' }).click();
   await expect(page.getByText('Write your designation.')).toBeVisible();
+  await expect(page.getByLabel('Your designation')).toBeFocused(); // the first thing to fix
   await page.getByLabel('Your designation').fill('Fake Engineering Lead');
   if (draw) {
-    const box = await page.getByRole('img', { name: 'Empty signature box' }).boundingBox();
+    // A failed "Sign the form" moved the focus up to the first wrong field: bring the box back into view.
+    const pad = page.getByRole('img', { name: 'Empty signature box' });
+    await pad.scrollIntoViewIfNeeded();
+    const box = await pad.boundingBox();
     if (!box) throw new Error('no signature box');
     await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.6);
     await page.mouse.down();
@@ -67,7 +71,10 @@ async function industrySupervisorSigns(browser: Browser, path: string, size: { w
     await page.mouse.up();
   } else {
     await page.getByRole('button', { name: 'Type my name' }).click();
-    await page.getByLabel('Your name, as your signature').fill('Fake New Supervisor');
+    // The typed signature starts from the name on the form and takes the focus.
+    const typed = page.getByLabel('Your name, as your signature');
+    await expect(typed).toBeFocused();
+    await expect(typed).toHaveValue('Fake New Supervisor');
   }
   await expect(page.getByRole('img', { name: 'Your signature' })).toBeVisible();
   await page.getByLabel(/^I confirm that/).check();
@@ -109,7 +116,7 @@ for (const vp of VIEWPORTS) {
     const row = page.locator('.su-row', { hasText: vp.student });
     await expect(row).toHaveCount(1);
     await noSidewaysScroll(page, 'CPDC supervision');
-    await row.getByRole('button', { name: 'Industry supervisor' }).click();
+    await row.getByRole('button', { name: 'Edit industry supervisor' }).click();
     await row.getByLabel('Industry supervisor', { exact: true }).fill('Fake New Supervisor');
     await row.getByLabel('Email', { exact: true }).fill(industryEmail);
     await row.getByLabel('Why (optional)').fill('Supervisor changed.');

@@ -26,7 +26,8 @@ use Cpdc\Profile\ProfileController;
  */
 final class SupervisionController
 {
-    private const SEND_DUE_MAX = 50;
+    /** Each SMTP send may take seconds: a small batch keeps the request short; CPDC presses again for more. */
+    private const SEND_DUE_MAX = 10;
 
     /** @param array<string, string> $params */
     public static function mine(Request $req, array $params, App $app): Response

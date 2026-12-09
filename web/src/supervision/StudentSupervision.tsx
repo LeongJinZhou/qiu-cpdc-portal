@@ -52,7 +52,7 @@ export function StudentSupervision({ supervision: s, internshipId, startDate, go
           </dd>
         </div>
         <div>
-          <dt>Supervisors meet</dt>
+          <dt>Supervisor visit</dt>
           <dd className="su-contact">
             {s.uni_supervisor ? <VisitChip state={s.visit_state} dueOn={s.visit_due_on} visitedAt={s.visited_at} /> : <span className="muted">After a supervisor is assigned.</span>}
             <span className="muted">Your university supervisor talks with your industry supervisor about how you are doing.</span>

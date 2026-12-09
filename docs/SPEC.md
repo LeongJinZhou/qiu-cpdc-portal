@@ -410,7 +410,10 @@ every date is set by the server (Malaysia days); emails go out without a cron jo
    start date), confirms and signs by drawing or by typing their name. The server checks the PNG (type, size,
    dimensions) and stores a snapshot of every field, the signature, its SHA-256, the time and the IP; the student and
    the university supervisor get an email. Reminders every `report_duty_resend_days`, at most `report_duty_max_emails`.
-   A new supervisor email voids the old links.
+   A new supervisor email voids the old links. The offset is never below 0 (nobody can sign before the start date).
+   Against abuse: the supervisor email may not be the student's university or personal email, saving the placement
+   is rate-limited per student, and one internship gets at most twice `report_duty_max_emails` links over all
+   addresses. Each send re-checks "not signed, still due" under a row lock, so two runs never send the same email.
 3. Printable sheet `/report-duty-form/{id}` (A4, "Print or save as PDF"): the student, their university supervisor
    and CPDC; anyone else gets 404.
 4. University supervisor (`internship.uni_supervisor_id`, staff from the Google directory who signed in once): CPDC
@@ -423,6 +426,8 @@ every date is set by the server (Malaysia days); emails go out without a cron jo
    follow-up flag; the first save stamps the time.
 5. Emails without a schedule: a signed-in page load (`GET /api/me`) runs the due emails at most every
    `reminder_sweep_minutes` and at most `reminder_sweep_max_emails` per run (one `mail_sweep` row claimed by a single
-   UPDATE); CPDC's "Send due emails now" sends up to 50. CPDC sets the six day values on the same tab (audited).
+   UPDATE), after the page already has its answer (the response is flushed first, so a slow mail server never holds
+   up a page); CPDC's "Send due emails now" sends up to 10 per press. CPDC sets the six day values on the same tab
+   (audited). Mail errors are logged without addresses.
 6. Mail: `MAIL_DRIVER=smtp` (PHPMailer) with `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`, `SMTP_USERNAME`,
    `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, set only on the server.

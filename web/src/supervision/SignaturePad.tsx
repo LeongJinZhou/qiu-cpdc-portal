@@ -7,7 +7,16 @@ const WIDTH = 900;
 const HEIGHT = 260;
 const INK = '#1d1d1f';
 
-export function SignaturePad({ onChange, invalid }: { onChange: (png: string | null) => void; invalid?: boolean }) {
+type Props = {
+  onChange: (png: string | null) => void;
+  invalid?: boolean;
+  /** The name the typed signature starts with (the signer's name from the form). */
+  suggested?: string;
+  /** id of the error text that says what is wrong with the signature. */
+  errorId?: string;
+};
+
+export function SignaturePad({ onChange, invalid, suggested = '', errorId }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<{ x: number; y: number } | null>(null);
   const [mode, setMode] = useState<'draw' | 'type'>('draw');
@@ -91,14 +100,17 @@ export function SignaturePad({ onChange, invalid }: { onChange: (png: string | n
   const switchTo = (next: 'draw' | 'type') => {
     if (next === mode) return;
     setMode(next);
-    setTyped('');
     clear();
+    // Typing starts from the name already on the form; the field takes focus (autoFocus) for keyboard signers.
+    if (next === 'type') type(suggested);
+    else setTyped('');
   };
+  const described = invalid && errorId ? errorId : undefined;
 
   return (
     <div className="sig">
       <div className="sig-modes" role="group" aria-label="How to sign">
-        <button type="button" className="btn btn-small" aria-pressed={mode === 'draw'} onClick={() => switchTo('draw')}>
+        <button type="button" id="sig-draw" className="btn btn-small" aria-pressed={mode === 'draw'} aria-describedby={described} onClick={() => switchTo('draw')}>
           <PenLine size={15} aria-hidden="true" /> Draw
         </button>
         <button type="button" className="btn btn-small" aria-pressed={mode === 'type'} onClick={() => switchTo('type')}>
@@ -109,7 +121,8 @@ export function SignaturePad({ onChange, invalid }: { onChange: (png: string | n
       {mode === 'type' && (
         <div className="field">
           <label htmlFor="sig-typed">Your name, as your signature</label>
-          <input id="sig-typed" className="input" value={typed} maxLength={80} autoComplete="name" onChange={(e) => type(e.target.value)} />
+          {/* Rendered only after the signer picks "Type my name", so autoFocus follows their own action. */}
+          <input id="sig-typed" className="input" value={typed} maxLength={80} autoComplete="name" autoFocus aria-invalid={invalid || undefined} aria-describedby={described} onChange={(e) => type(e.target.value)} />
         </div>
       )}
       <div className={`sig-box${inked ? ' sig-inked' : ''}${invalid ? ' sig-invalid' : ''}`}>

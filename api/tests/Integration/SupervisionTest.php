@@ -356,8 +356,15 @@ final class SupervisionTest extends HttpTestCase
         $this->assertSame(14, $settings['visit_offset_days']);
         $this->refused('PUT', '/api/supervision/settings', ['visit_offset_days' => 0] + $settings, 400, 'VALIDATION');
         $this->refused('PUT', '/api/supervision/settings', ['smtp_host' => 'x'] + $settings, 400, 'VALIDATION');
+        $this->refused(
+            'PUT',
+            '/api/supervision/settings',
+            ['report_duty_offset_days' => -1] + $settings,
+            400,
+            'VALIDATION'
+        );
         $saved = $this->json('PUT', '/api/supervision/settings', ['visit_offset_days' => 21,
-            'report_duty_offset_days' => -1] + $settings);
+            'report_duty_offset_days' => 1] + $settings);
         $this->assertSame(21, $this->body($saved)['visit_offset_days'], $saved->body);
         $this->assertSame(1, $this->countRows("SELECT COUNT(*) FROM audit_log WHERE action = 'placement.settings'"));
         $row = $this->body($this->send('GET', '/api/supervision'))['items'][0];
@@ -377,6 +384,50 @@ final class SupervisionTest extends HttpTestCase
         $this->signInAs('admin', 'admin');
         $this->assertSame(200, $this->json('POST', "/api/supervision/$id/report-duty")->status);
         $this->assertCount(1, $this->mailsTo('new.boss@company.example'));
+    }
+
+    public function testTheStudentCannotSendTheLinkToTheirOwnMailbox(): void
+    {
+        $this->student();
+        $this->pdo->exec("UPDATE career_profile SET personal_email = 'me@personal.example'");
+        $this->refused('PUT', '/api/placement', ['supervisor_email' => 'Me@Personal.example',
+            'change_reason' => 'correction'] + self::PLACEMENT, 400, 'VALIDATION');
+        $this->refused('PUT', '/api/placement', ['supervisor_email' => 'student@example.test',
+            'change_reason' => 'correction'] + self::PLACEMENT, 400, 'VALIDATION');
+        $this->assertSame([], $this->mailsTo('me@personal.example'));
+
+        // CPDC's correction follows the same rule; a phone needs digits.
+        $id = (int) $this->sql('SELECT id FROM internship')->fetchColumn();
+        $this->signInAs('admin', 'admin');
+        foreach (['me@personal.example', 'student@example.test'] as $own) {
+            $this->refused('PATCH', "/api/supervision/$id/industry-supervisor", ['supervisor_name' => 'Fake Boss',
+                'supervisor_email' => $own, 'supervisor_phone' => '012-000 0000'], 400, 'VALIDATION');
+        }
+        $this->refused('PATCH', "/api/supervision/$id/industry-supervisor", ['supervisor_name' => 'Fake Boss',
+            'supervisor_email' => 'boss@company.example', 'supervisor_phone' => '------'], 400, 'VALIDATION');
+        $this->signInAs('student', 'student');
+        $this->assertError($this->send('GET', '/api/placement/companies', '', ['q' => '  ']), 400, 'VALIDATION');
+    }
+
+    public function testANewSupervisorEmailStopsTheOldLinkAndTheTotalIsCapped(): void
+    {
+        $this->student();
+        $first = $this->lastReportToken();
+        $this->json('PUT', '/api/placement', ['supervisor_email' => 'other@company.example',
+            'change_reason' => 'correction'] + self::PLACEMENT);
+        $this->json('PUT', '/api/placement', ['change_reason' => 'correction'] + self::PLACEMENT);
+        $this->signOutLocally();
+        $this->assertError($this->send('GET', "/api/report-duty/$first"), 410, 'LINK_EXPIRED');
+
+        // Changing the address again and again: at most twice report_duty_max_emails links in all.
+        $this->signInAs('student', 'student');
+        for ($k = 1; $k <= 6; $k++) {
+            $this->json('PUT', '/api/placement', ['supervisor_email' => "boss$k@company.example",
+                'change_reason' => 'correction'] + self::PLACEMENT);
+        }
+        $this->assertSame(6, $this->countRows('SELECT COUNT(*) FROM report_duty_link'));
+        $this->assertSame([], $this->mailsTo('boss5@company.example'));
+        $this->assertSame([], $this->mailsTo('boss6@company.example'));
     }
 
     public function testOnlyTheRightPeopleReachEachPart(): void

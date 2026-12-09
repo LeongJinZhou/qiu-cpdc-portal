@@ -20,8 +20,10 @@ final class SupervisionReport
         'supervisor_id' => 'i.uni_supervisor_id = ?'];
     private const SELECT = 'SELECT ' . Internships::COLUMNS . ', u.picture_url, a.profile_url AS linkedin_url,'
         . ' i.batch_month, i.batch_year, s.department AS uni_supervisor_department, r.signed_at AS report_signed_at,'
-        . ' r.reported_on, (SELECT COUNT(*) FROM report_duty_link k WHERE k.internship_id = i.id) AS report_emails,'
-        . ' (SELECT MAX(k.created_at) FROM report_duty_link k WHERE k.internship_id = i.id) AS report_last_sent,'
+        . ' r.reported_on, (SELECT COUNT(*) FROM report_duty_link k WHERE k.internship_id = i.id'
+        . ' AND k.supervisor_email = i.supervisor_email) AS report_emails,'
+        . ' (SELECT MAX(k.created_at) FROM report_duty_link k WHERE k.internship_id = i.id'
+        . ' AND k.supervisor_email = i.supervisor_email) AS report_last_sent,'
         . ' v.visit_mode, v.met_with, v.student_status, v.industry_feedback, v.notes, v.follow_up, v.visited_at,'
         . ' v.visitor_name';
     private const JOINS = ' LEFT JOIN linkedin_account a ON a.user_id = u.id'

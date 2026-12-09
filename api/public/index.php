@@ -38,4 +38,4 @@ try {
     SecurityHeaders::apply((new ErrorHandler($storage . '/logs'))->handle($e))->send();
     exit;
 }
-$app->handle(Request::fromGlobals())->send();
+$app->serve(Request::fromGlobals());

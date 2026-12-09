@@ -139,7 +139,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
 export const SETTING_TEXT: Record<keyof SupervisionSettings, { label: string; hint: string }> = {
   report_duty_offset_days: {
     label: 'Report duty email, days after the start date',
-    hint: '0 sends it on the first day at work. -1 sends it the day before.',
+    hint: '0 sends it on the first day at work, when the supervisor can sign.',
   },
   report_duty_link_days: { label: 'Report duty link works for (days)', hint: 'Each new email has a new link.' },
   report_duty_resend_days: { label: 'Remind the industry supervisor every (days)', hint: 'Until the form is signed.' },

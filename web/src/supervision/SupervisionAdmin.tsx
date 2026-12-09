@@ -255,7 +255,7 @@ function Row({
           </button>
         )}
         <button type="button" className="btn btn-quiet btn-small" aria-expanded={editing} onClick={() => setEditing((e) => !e)}>
-          <PencilLine size={15} aria-hidden="true" /> Industry supervisor
+          <PencilLine size={15} aria-hidden="true" /> Edit industry supervisor
         </button>
       </div>
       {error !== null && (

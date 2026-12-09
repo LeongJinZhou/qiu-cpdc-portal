@@ -31,6 +31,40 @@ final class ReportDutyService
     ) {
     }
 
+    /**
+     * The industry supervisor's email changed (by the student or by CPDC): links sent to the old address stop
+     * working, and the new supervisor gets the visit notice again. Run inside the change's transaction.
+     *
+     * @param int $now unix time
+     */
+    public static function supervisorChanged(PDO $pdo, int $internshipId, int $now): void
+    {
+        ReviewLink::voidUnused($pdo, $internshipId);
+        $at = self::dbTime($now);
+        $pdo->prepare(
+            'UPDATE report_duty_link SET expires_at = ? WHERE internship_id = ? AND used_at IS NULL AND expires_at > ?'
+        )->execute([$at, $internshipId, $at]);
+        $pdo->prepare("DELETE FROM placement_reminder WHERE internship_id = ? AND kind = 'visit_industry_notice'")
+            ->execute([$internshipId]);
+    }
+
+    /**
+     * The industry supervisor signs from this address, so it is never one of the student's own (university or
+     * personal email): the student could otherwise sign their own form.
+     */
+    public static function assertNotStudentsOwn(PDO $pdo, int $studentId, string $email): void
+    {
+        $stmt = $pdo->prepare(
+            'SELECT 1 FROM `user` u LEFT JOIN career_profile p ON p.user_id = u.id WHERE u.id = ?'
+            . ' AND (LOWER(u.email) = ? OR LOWER(TRIM(p.personal_email)) = ?)'
+        );
+        $email = strtolower(trim($email));
+        $stmt->execute([$studentId, $email, $email]);
+        if ($stmt->fetchColumn() !== false) {
+            throw ApiError::validation('supervisor_email', 'The supervisor needs their own email address.');
+        }
+    }
+
     public static function url(string $appUrl, string $token): string
     {
         return rtrim($appUrl, '/') . '/report-duty/' . $token;
@@ -49,8 +83,11 @@ final class ReportDutyService
         $this->pdo->prepare(
             'UPDATE report_duty_link SET expires_at = ? WHERE internship_id = ? AND used_at IS NULL AND expires_at > ?'
         )->execute([$at, $i['id'], $at]);
-        $count = $this->pdo->prepare('SELECT COUNT(*) FROM report_duty_link WHERE internship_id = ?');
-        $count->execute([$i['id']]);
+        // "Reminder" only for this address: a new supervisor's first email is not a reminder.
+        $count = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM report_duty_link WHERE internship_id = ? AND supervisor_email = ?'
+        );
+        $count->execute([$i['id'], $i['supervisor_email']]);
         $reminder = (int) $count->fetchColumn() > 0;
         $link = ReviewLink::create();
         $expires = $this->now + $linkDays * 86400;
@@ -62,7 +99,7 @@ final class ReportDutyService
         [$subject, $text] = MailText::reportDutyRequest(
             $i,
             self::url($this->appUrl, $link['token']),
-            gmdate('Y-m-d', $expires),
+            Weeks::today($expires, $this->timezone), // the expiry day in Malaysia time, as the page shows it
             $reminder
         );
         $this->mailer->send($i['supervisor_email'], $subject, $text);
@@ -224,7 +261,7 @@ final class ReportDutyService
                 [$subject, $text] = MailText::reportDutySigned($i, $reportedOn, $this->appUrl, $isStudent);
                 $this->mailer->send($email, $subject, $text);
             } catch (\Throwable $e) {
-                error_log('report duty: signed notice not sent: ' . $e->getMessage());
+                error_log('report duty: signed notice not sent (' . $e::class . ')');
             }
         }
     }

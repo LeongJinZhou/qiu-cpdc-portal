@@ -66,7 +66,7 @@ final class PlacementMail
                 self::fromApp($app, $org)->run($settings->int('reminder_sweep_max_emails'));
             }
         } catch (\Throwable $e) {
-            error_log('placement mail: run failed: ' . $e->getMessage());
+            error_log('placement mail: run failed (' . $e::class . ')');
         }
     }
 
@@ -92,7 +92,16 @@ final class PlacementMail
             if ($this->sent >= $max) {
                 break;
             }
-            $this->attempt(fn () => $this->service()->sendLink($i, $this->settings->int('report_duty_link_days')));
+            $this->attempt(function () use ($i): bool {
+                // Another run may have sent it since the list was read: lock the internship and look again.
+                $fresh = Internships::find($this->pdo, $this->org, $i['id'], true);
+                if ($fresh === null || !$this->linkStillDue($fresh)) {
+                    return false;
+                }
+                $this->service()->sendLink($fresh, $this->settings->int('report_duty_link_days'));
+
+                return true;
+            });
         }
         foreach ($this->visitsDue($internshipId) as [$i, $dueOn, $overdue, $noticeSent]) {
             if ($this->sent >= $max) {
@@ -104,10 +113,14 @@ final class PlacementMail
             if ($this->sent >= $max) {
                 break;
             }
-            $this->attempt(function () use ($i): void {
-                $this->remember($i, 'student_notice');
+            $this->attempt(function () use ($i): bool {
+                if (!$this->remember($i, 'student_notice')) {
+                    return false;
+                }
                 [$subject, $text] = MailText::supervisorForStudent($i, $this->appUrl);
                 $this->mailer->send((string) $i['student_email'], $subject, $text);
+
+                return true;
             });
         }
 
@@ -151,20 +164,52 @@ final class PlacementMail
             . ' WHERE i.organisation_id = ? AND i.placement_submitted_at IS NOT NULL AND i.start_date <= ?'
             . ' AND i.end_date >= ? AND NOT EXISTS (SELECT 1 FROM report_duty r WHERE r.internship_id = i.id)'
             . ($only === null ? '' : ' AND i.id = ?')
+            // Filter before the LIMIT, so interns already at the limit never crowd out the ones still due.
+            . ' HAVING sent < ? AND (last_sent IS NULL OR last_sent <= ?)'
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
-        $stmt->execute(array_merge([$this->org, $from, $today], $only === null ? [] : [$only]));
-        $maxEmails = $this->settings->int('report_duty_max_emails');
-        $resendAfter = $this->now - $this->settings->int('report_duty_resend_days') * 86400;
-        $due = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $last = $row['last_sent'] === null ? null : strtotime($row['last_sent'] . ' UTC');
-            if ((int) $row['sent'] < $maxEmails && ($last === null || $last <= $resendAfter)) {
-                $due[] = Internships::shape($row);
-            }
+        $stmt->execute(array_merge([$this->org, $from, $today], $only === null ? [] : [$only], [
+            $this->settings->int('report_duty_max_emails'),
+            gmdate('Y-m-d H:i:s', $this->now - $this->settings->int('report_duty_resend_days') * 86400),
+        ]));
+
+        return array_values(array_map(Internships::shape(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * The same rule, read again under the internship's row lock just before sending: still not signed, and the
+     * limits still allow a link. Every address together gets at most twice report_duty_max_emails, so changing the
+     * supervisor email over and over cannot turn the portal into a mail cannon.
+     *
+     * @param Internship $i
+     */
+    private function linkStillDue(array $i): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT (SELECT COUNT(*) FROM report_duty r WHERE r.internship_id = ?) AS signed,'
+            . ' COUNT(*) AS total, SUM(l.supervisor_email = ?) AS sent,'
+            . ' MAX(CASE WHEN l.supervisor_email = ? THEN l.created_at END) AS last_sent'
+            . ' FROM report_duty_link l WHERE l.internship_id = ?'
+        );
+        $stmt->execute([$i['id'], $i['supervisor_email'], $i['supervisor_email'], $i['id']]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || (int) $row['signed'] > 0) {
+            return false;
+        }
+        if ((int) $row['total'] >= 2 * $this->settings->int('report_duty_max_emails')) {
+            return false;
         }
 
-        return $due;
+        return $this->linkDueBy((int) $row['sent'], $row['last_sent'] === null ? null : (string) $row['last_sent']);
+    }
+
+    /** Under the per-address limit and the resend gap passed. $lastSent is a UTC database time. */
+    private function linkDueBy(int $sent, ?string $lastSent): bool
+    {
+        $last = $lastSent === null ? null : strtotime($lastSent . ' UTC');
+        $resendAfter = $this->now - $this->settings->int('report_duty_resend_days') * 86400;
+
+        return $sent < $this->settings->int('report_duty_max_emails') && ($last === null || $last <= $resendAfter);
     }
 
     /**
@@ -184,10 +229,18 @@ final class PlacementMail
             . ' WHERE i.organisation_id = ? AND i.placement_submitted_at IS NOT NULL'
             . ' AND i.uni_supervisor_id IS NOT NULL AND i.start_date <= ? AND i.end_date >= ?'
             . ' AND NOT EXISTS (SELECT 1 FROM supervisor_visit v WHERE v.internship_id = i.id)'
+            // Already reminded for this stage: left out before the LIMIT (late = visit day before today).
+            . ' AND NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
+            . " AND m.kind = 'visit_overdue')"
+            . ' AND (i.start_date < ? OR NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
+            . " AND m.kind = 'visit_upcoming'))"
             . ($only === null ? '' : ' AND i.id = ?')
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
-        $stmt->execute(array_merge([$this->org, $latestStart, $today], $only === null ? [] : [$only]));
+        $stmt->execute(array_merge(
+            [$this->org, $latestStart, $today, Internships::addDays($today, -$offset)],
+            $only === null ? [] : [$only]
+        ));
         $due = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $done = explode(',', (string) $row['reminded']);
@@ -207,44 +260,62 @@ final class PlacementMail
         if (!is_string($i['uni_supervisor_email']) || $i['uni_supervisor_email'] === '') {
             return;
         }
-        $this->attempt(function () use ($i, $dueOn, $overdue): void {
+        $this->attempt(function () use ($i, $dueOn, $overdue): bool {
             // Late: the "coming up" reminder is past, so it is marked too and never sent after this one.
-            foreach ($overdue ? ['visit_overdue', 'visit_upcoming'] : ['visit_upcoming'] as $kind) {
-                $this->remember($i, $kind);
+            if (!$this->remember($i, $overdue ? 'visit_overdue' : 'visit_upcoming')) {
+                return false; // another run got there first
+            }
+            if ($overdue) {
+                $this->remember($i, 'visit_upcoming');
             }
             [$subject, $text] = MailText::visitReminder($i, $dueOn, $overdue, $this->appUrl);
             $this->mailer->send((string) $i['uni_supervisor_email'], $subject, $text);
+
+            return true;
         });
         if (!$noticeSent) {
-            $this->attempt(function () use ($i, $dueOn): void {
-                $this->remember($i, 'visit_industry_notice');
+            $this->attempt(function () use ($i, $dueOn): bool {
+                if (!$this->remember($i, 'visit_industry_notice')) {
+                    return false;
+                }
                 [$subject, $text] = MailText::visitNotice($i, $dueOn);
                 $this->mailer->send($i['supervisor_email'], $subject, $text);
+
+                return true;
             });
         }
     }
 
-    /** @param Internship $i */
-    private function remember(array $i, string $kind): void
+    /**
+     * Marks one email as sent. False when a row was already there: another run sent it, so this one must not.
+     *
+     * @param Internship $i
+     */
+    private function remember(array $i, string $kind): bool
     {
-        $this->pdo->prepare(
+        $stmt = $this->pdo->prepare(
             'INSERT IGNORE INTO placement_reminder (internship_id, kind, organisation_id, sent_at) VALUES (?, ?, ?, ?)'
-        )->execute([$i['id'], $kind, $this->org, gmdate('Y-m-d H:i:s', $this->now)]);
+        );
+        $stmt->execute([$i['id'], $kind, $this->org, gmdate('Y-m-d H:i:s', $this->now)]);
+
+        return $stmt->rowCount() === 1;
     }
 
     /**
-     * One email in its own transaction: a refused email rolls back its row and the run goes on.
+     * One email in its own transaction: a refused email rolls back its row and the run goes on. The work returns
+     * false when it found nothing left to send. Logs the internship and the error kind only, never an address.
      *
-     * @param \Closure(): void $send
+     * @param \Closure(): bool $send
      */
     private function attempt(\Closure $send): void
     {
         try {
-            Transaction::run($this->pdo, $send);
-            $this->sent++;
+            if (Transaction::run($this->pdo, $send)) {
+                $this->sent++;
+            }
         } catch (\Throwable $e) {
             $this->failed++;
-            error_log('placement mail: not sent: ' . $e->getMessage());
+            error_log('placement mail: one email not sent (' . $e::class . ')');
         }
     }
 

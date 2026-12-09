@@ -19,7 +19,8 @@ final class SupervisionSettings
 {
     /** key => [min, max] */
     public const RANGES = [
-        'report_duty_offset_days' => [-7, 60],
+        // Never before the start date: nobody can sign before the student reports.
+        'report_duty_offset_days' => [0, 60],
         'report_duty_link_days' => [1, 60],
         'report_duty_resend_days' => [1, 30],
         'report_duty_max_emails' => [1, 10],
