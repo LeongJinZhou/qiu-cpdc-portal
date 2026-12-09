@@ -280,13 +280,15 @@ final class App
         // The browser stops waiting once it has Content-Length bytes; the work below runs after that.
         (new Response($response->status, $response->body, $response->headers + [
             'Content-Length' => (string) strlen($response->body),
+            // Apache mod_php: a kept-alive connection would make the browser's next request wait for the emails.
+            'Connection' => 'close',
         ]))->send();
         ignore_user_abort(true);
         if (function_exists('fastcgi_finish_request')) {
             fastcgi_finish_request();
         } else {
-            while (ob_get_level() > 0) {
-                ob_end_flush();
+            while (ob_get_level() > 0 && ob_end_flush()) {
+                // a buffer PHP will not remove ends the loop instead of spinning
             }
             flush();
         }

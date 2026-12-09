@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Cpdc\Tests\Integration;
 
 use Cpdc\Logbook\Mail\LogMailer;
+use Cpdc\Logbook\Mail\Mailer;
 use Cpdc\Logbook\Mail\Mailers;
+use Cpdc\Settings\Settings;
+use Cpdc\Supervision\PlacementMail;
 use Cpdc\Tests\FakePng;
 
 /**
@@ -227,6 +230,39 @@ final class SupervisionTest extends HttpTestCase
         $this->now += 3 * self::DAY;
         $this->sendDue();
         $this->assertCount(3, $this->mailsTo('supervisor@company.example'), 'report_duty_max_emails');
+    }
+
+    public function testARefusedAddressNeverBlocksTheOthersAndADeadServerStopsTheRun(): void
+    {
+        $this->student(['start_date' => '2027-01-25']);
+        $this->student(['start_date' => '2027-01-25', 'supervisor_email' => 'other@company.example'], 'student-b');
+        $this->now += 10 * self::DAY;
+        $refuses = static fn (?string $bad): Mailer => new class ($bad) implements Mailer {
+            public function __construct(private readonly ?string $bad)
+            {
+            }
+
+            public function send(string $to, string $subject, string $text): void
+            {
+                if ($this->bad === null || $to === $this->bad) {
+                    throw new \RuntimeException('refused');
+                }
+            }
+        };
+        $run = fn (?string $bad, int $max): array => (new PlacementMail(
+            $this->pdo,
+            $refuses($bad),
+            self::APP_URL,
+            $this->now,
+            Settings::load($this->pdo, 1),
+            1
+        ))->run($max);
+
+        // The first intern's supervisor address is refused: the second one still gets their link.
+        $this->assertSame(['sent' => 1, 'failed' => 1], $run('supervisor@company.example', 2));
+        // Nothing goes out at all (server down): the run stops after $max tries.
+        $this->now += 4 * self::DAY;
+        $this->assertSame(['sent' => 0, 'failed' => 1], $run(null, 1));
     }
 
     public function testASignedInPageLoadSendsDueEmailsAtMostOncePerTurn(): void

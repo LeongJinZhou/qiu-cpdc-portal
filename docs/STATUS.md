@@ -61,6 +61,10 @@ Founder checks the ACMS features live (as a student and as CPDC), then the "prod
   supervisor to many interns, correct the industry supervisor, send a link, email timing, "Send due emails now".
   "My interns" page for university supervisors with the visit record. Emails run on page loads (no cron). SMTP driver.
 - Migration 0520; new dependency phpmailer/phpmailer 7.5.0.
+- Push-live check: code, UX, security and dependency reviews plus two Antigravity runs. Fixed: emails after the page
+  is answered, no double sends (row lock, reminder rows), link cap per internship, supervisor email never the
+  student's own, saves rate-limited, offset never before the start day, accessible sign form errors. Left (low):
+  free-mail warning for CPDC, company suggestions from any student, faculty missing on the printed sheet.
 
 ## Done: ACMS port, 2026-11-26 (slices A and B in parallel sessions, merged; slice C by the lead)
 - Slice C: `/analytics` for CPDC (KPI strip, readiness, internships, jobs funnel, skills/learning/survey/workshops,

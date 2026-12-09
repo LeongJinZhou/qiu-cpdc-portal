@@ -338,10 +338,15 @@ final class PlacementMail
         }
     }
 
-    /** The run's limit counts tries, failed ones too: a dead mail server must not keep one request busy. */
+    /**
+     * Done when $max emails went out. Failures count too, so a dead mail server (nothing sent) stops after $max
+     * tries; while emails do go out, a few refused addresses get a larger budget so they never block the rest.
+     */
     private function full(): bool
     {
-        return $this->sent + $this->failed >= $this->max;
+        return $this->sent >= $this->max
+            || ($this->sent === 0 && $this->failed >= $this->max)
+            || $this->failed >= 3 * $this->max;
     }
 
     private function service(): ReportDutyService
