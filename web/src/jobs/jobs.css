@@ -8,12 +8,19 @@
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  margin-bottom: 18px;
+  /* Same space as between the page's other blocks (.page and .stack gaps). */
+  margin-bottom: 22px;
   border-radius: 999px;
   background: rgba(29, 29, 31, 0.05);
+  /* More tabs than a phone is wide: the strip scrolls inside itself, the page does not. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .tabs button {
+  flex: none;
+  white-space: nowrap;
   min-height: 36px;
   padding: 0 16px;
   border: 0;

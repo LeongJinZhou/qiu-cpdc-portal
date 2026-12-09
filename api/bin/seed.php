@@ -91,6 +91,12 @@ $user->execute(['graduate@example.test', 'Fake Graduate', 'FAKE-S-0003', 'Facult
     $now, '2026-11-25', null]);
 $linkedin->execute([(int) $pdo->lastInsertId(), 'li-sub-seed-graduate', 'Fake Graduate',
     'https://www.linkedin.com/in/fake-graduate']);
+// The lecturer behind the fake Google persona "staff", onboarded: the e2e supervision spec makes them a university
+// supervisor.
+$user->execute(['staff@example.test', 'Fake Staff', null, 'Faculty of Fake Studies', 'staff', $now, $now, '2026-11-25',
+    null]);
+$linkedin->execute([(int) $pdo->lastInsertId(), 'li-sub-seed-staff', 'Fake Staff',
+    'https://www.linkedin.com/in/fake-staff']);
 $placement = $pdo->prepare(
     'INSERT INTO internship (organisation_id, student_id, company, business_nature, company_address_1,'
     . ' company_postcode, company_state, company_country, supervisor_name, supervisor_email, supervisor_phone,'

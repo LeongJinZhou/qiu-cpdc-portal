@@ -354,6 +354,13 @@
   }
 }
 
+/* Tick boxes on the placement form are tapped on phones: at least 24px (WCAG 2.2 AA). */
+.pl-form .check input {
+  width: 24px;
+  height: 24px;
+  margin-top: 0;
+}
+
 /* The student's own details at the top of the placement form: read only, from the Google directory. */
 .pl-student {
   display: grid;

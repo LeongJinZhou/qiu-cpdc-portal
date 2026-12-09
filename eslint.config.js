@@ -21,4 +21,9 @@ export default tseslint.config(
     files: ['tools/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
+  {
+    // The layout check (copied from the company template) runs in Node and inside the page.
+    files: ['e2e/support/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 );

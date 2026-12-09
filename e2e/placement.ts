@@ -10,6 +10,7 @@ export function dayFromToday(days: number): string {
  * start date.
  */
 export async function submitPlacement(page: Page, p: { company: string; supervisorEmail: string; start: string; end: string }) {
+  await page.getByLabel('Programme').fill('Bachelor of Fake Studies (Hons)');
   await page.getByLabel('Company', { exact: true }).fill(p.company);
   await page.getByLabel('Nature of business').selectOption('Information and communication');
   await page.getByLabel('Address line 1').fill('1 Jalan Fake');

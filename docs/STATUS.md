@@ -15,8 +15,13 @@
 - Frontend unit tests (vitest, e.g. web/src/api.test.ts) do not run in CI yet.
 - Founder, when wanted: `ANTHROPIC_API_KEY` in Render for interview feedback (paid; `AI_MODEL` claude-sonnet-5-5 in
   render.yaml). Without it the interview screen says "not set up yet".
-- Email: Render has no sendmail, so `MAIL_DRIVER=log` there (supervisor links are only logged, not emailed). Exabytes
-  uses `MAIL_DRIVER=mail` + `MAIL_FROM`. For Render: SMTP later.
+- Email: Render still runs `MAIL_DRIVER=log` (links only logged, no email sent). To send real email the founder sets
+  in Render: `MAIL_DRIVER=smtp`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` (port 587/tls preset).
+  Until then report duty links, reminders and visit emails reach nobody.
+- Google directory: sign-in reads name, staff/matric number, department and title with the user's own token
+  (`directory.readonly`). QIU's Google admin must allow the app (API Controls: trusted, or internal app), turn on
+  directory contact sharing, and fill Employee ID, department and title. Staff appear in the supervisor picker only
+  after their first sign-in; listing all staff up front needs a service account with domain-wide delegation.
 - Render's free disk is lost on restart: uploaded CVs, certificate PDFs and project pictures vanish there. Before real
   users on Render: a persistent disk or object storage. Exabytes keeps files.
 - Supervisor emails are flagged, not checked: CPDC sees a "Personal email: check" badge on free-mail or QIU addresses.
@@ -48,6 +53,14 @@
 
 ## Next step
 Founder checks the ACMS features live (as a student and as CPDC), then the "production" sweep before real students.
+
+## Done: report duty form and supervisor visits, 2026-12-09 (SPEC section 16)
+- Placement form: name, student number, faculty from the directory; programme typed; earlier companies offered;
+  postcode fills the state. Report duty notification signed on screen by the industry supervisor from a single-use
+  emailed link, server-stamped dates, A4 print/PDF sheet. CPDC Supervision tab: filters, assign a university
+  supervisor to many interns, correct the industry supervisor, send a link, email timing, "Send due emails now".
+  "My interns" page for university supervisors with the visit record. Emails run on page loads (no cron). SMTP driver.
+- Migration 0520; new dependency phpmailer/phpmailer 7.5.0.
 
 ## Done: ACMS port, 2026-11-26 (slices A and B in parallel sessions, merged; slice C by the lead)
 - Slice C: `/analytics` for CPDC (KPI strip, readiness, internships, jobs funnel, skills/learning/survey/workshops,
@@ -82,22 +95,5 @@ Founder checks the ACMS features live (as a student and as CPDC), then the "prod
 - Checks: 316 PHPUnit, PHPStan level 8, PHPCS, ESLint, TypeScript, 24 Vitest, build, all 7 Playwright specs incl.
   the new e2e/home-surveys-assessment.spec.ts at 1280px and 390px, gitleaks. Every new screen looked at in a
   browser at desktop and 390px (no horizontal overflow).
-
-## Done: slices 2 and 3, 2026-11-26 (four parallel sessions, merged into main)
-- 2a: internship logbook with supervisor approval by single-use emailed link (no login), CPDC intern progress; FYP
-  showcase and talent feed; self-assessments with server scoring.
-- 2b: employers and jobs with applications and CV PDF; skills self-rating with job gap view; learning records with
-  CPDC verification.
-- 3a: workshops with RSVP, waitlist under a row lock, check-in code and attendance CSV; CV builder saved on the
-  server (A4 print); career paths per programme.
-- 3b: opt-in alumni directory, mentoring requests and matches; interview practice with AI feedback (server only,
-  fake driver locally, daily cap).
-- Merge: grouped side menu (My career / Opportunities / CPDC; drawer under 960px with Escape and focus handling);
-  seed clears every person-owned table; e2e specs share `e2e/onboarding.ts`; local seed raises the sign-in limit.
-- Release review (code, security, UX) fixed: assessment attempt locks against edits; supervisor decision audited
-  (link id only) and the student notice sent after the commit; personal supervisor email flag; duplicate-key check
-  on job applications; AI answer cannot break its fence; render.yaml mail and AI settings; employer and job lists as
-  cards on phones; page headings kept on load errors; exact current-menu match; "Assessment builder" label.
-- Checks: 272 PHPUnit tests, PHPStan level 8, ESLint, PHPCS, TypeScript, build, 5 Playwright specs, gitleaks.
 
 Older rounds: docs/HISTORY.md.

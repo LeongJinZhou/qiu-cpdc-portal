@@ -394,3 +394,35 @@ computed on the server from the stored rows; nothing comes from the browser.
    messages are never read. Every opening is audited (`person.analytics_view`). The alumni tracker rows open it.
 
 No new tables; queries use the existing keys (`ix_career_profile_tracker` for the filters).
+
+## 16. Report duty notification and university supervisor visits (2026-12-09)
+Replaces the paper "Report Duty Notification Form" and the printed visit record. Nobody prints or signs on paper;
+every date is set by the server (Malaysia days); emails go out without a cron job.
+
+1. Placement form: the student's name, student number and faculty come from the Google directory (read only); the
+   programme is typed (not in the directory) and saved to the career profile. Companies earlier interns sent are
+   offered under the company field (one tap fills the address, `GET /api/placement/companies`); a Malaysian postcode
+   fills the state. Everything else as section 13.
+2. Report duty (migration 0520): `report_duty_offset_days` (default 0) after the start date the industry supervisor
+   gets a single-use link (`report_duty_link`, SHA-256 of the token, `report_duty_link_days` valid). The page
+   `/report-duty/{token}` needs no account: it shows Part A (student) and Part B (organisation), the supervisor types
+   designation, phone, fax and checks the duties, chooses "reported on the start date" or "today" (never before the
+   start date), confirms and signs by drawing or by typing their name. The server checks the PNG (type, size,
+   dimensions) and stores a snapshot of every field, the signature, its SHA-256, the time and the IP; the student and
+   the university supervisor get an email. Reminders every `report_duty_resend_days`, at most `report_duty_max_emails`.
+   A new supervisor email voids the old links.
+3. Printable sheet `/report-duty-form/{id}` (A4, "Print or save as PDF"): the student, their university supervisor
+   and CPDC; anyone else gets 404.
+4. University supervisor (`internship.uni_supervisor_id`, staff from the Google directory who signed in once): CPDC
+   assigns one to many interns at a time on /internships, Supervision tab (filters: search, faculty, batch, stage),
+   and may correct the industry supervisor (change log entry "Changed by CPDC"). The supervisor's page `/supervision`
+   ("My interns", `placement.supervise`, scope assigned) lists their interns with contacts and status. The visit is
+   due `visit_offset_days` (default 14) after the start; the supervisor gets a reminder `visit_reminder_days_before`
+   and one more when late, the industry supervisor a notice. The visit record (`supervisor_visit`): how they met,
+   with whom, how the student is doing, the industry supervisor's words, private notes (never shown to the student),
+   follow-up flag; the first save stamps the time.
+5. Emails without a schedule: a signed-in page load (`GET /api/me`) runs the due emails at most every
+   `reminder_sweep_minutes` and at most `reminder_sweep_max_emails` per run (one `mail_sweep` row claimed by a single
+   UPDATE); CPDC's "Send due emails now" sends up to 50. CPDC sets the six day values on the same tab (audited).
+6. Mail: `MAIL_DRIVER=smtp` (PHPMailer) with `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`, `SMTP_USERNAME`,
+   `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, set only on the server.

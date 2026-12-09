@@ -105,6 +105,7 @@ export function SignaturePad({ onChange, invalid }: { onChange: (png: string | n
           <Type size={15} aria-hidden="true" /> Type my name
         </button>
       </div>
+      {mode === 'draw' && <p className="hint sig-hint">Sign on the line with your finger, a pen or the mouse.</p>}
       {mode === 'type' && (
         <div className="field">
           <label htmlFor="sig-typed">Your name, as your signature</label>
@@ -125,7 +126,6 @@ export function SignaturePad({ onChange, invalid }: { onChange: (png: string | n
           onPointerCancel={up}
         />
         <span className="sig-line" aria-hidden="true" />
-        {!inked && mode === 'draw' && <span className="sig-placeholder" aria-hidden="true">Sign here</span>}
       </div>
       <div className="row">
         <button type="button" className="btn btn-quiet btn-small" onClick={() => (mode === 'type' ? type('') : clear())} disabled={!inked}>
