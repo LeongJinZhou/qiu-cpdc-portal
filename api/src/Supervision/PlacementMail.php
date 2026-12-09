@@ -30,6 +30,7 @@ final class PlacementMail
 {
     private int $sent = 0;
     private int $failed = 0;
+    private int $max = 0;
 
     /** @param int $now unix time (the App clock) */
     public function __construct(
@@ -88,8 +89,9 @@ final class PlacementMail
     {
         $this->sent = 0;
         $this->failed = 0;
+        $this->max = $max;
         foreach ($this->reportDutyDue($internshipId) as $i) {
-            if ($this->sent >= $max) {
+            if ($this->full()) {
                 break;
             }
             $this->attempt(function () use ($i): bool {
@@ -103,14 +105,14 @@ final class PlacementMail
                 return true;
             });
         }
-        foreach ($this->visitsDue($internshipId) as [$i, $dueOn, $overdue, $noticeSent]) {
-            if ($this->sent >= $max) {
+        foreach ($this->visitsDue($internshipId) as [$i, $dueOn, $overdue, $reminderDue, $noticeSent]) {
+            if ($this->full()) {
                 break;
             }
-            $this->visitEmails($i, $dueOn, $overdue, $noticeSent);
+            $this->visitEmails($i, $dueOn, $overdue, $reminderDue, $noticeSent);
         }
         foreach ($this->studentsToTell($internshipId) as $i) {
-            if ($this->sent >= $max) {
+            if ($this->full()) {
                 break;
             }
             $this->attempt(function () use ($i): bool {
@@ -155,21 +157,24 @@ final class PlacementMail
     private function reportDutyDue(?int $only): array
     {
         $today = $this->today();
-        $from = Internships::addDays($today, -$this->settings->int('report_duty_offset_days'));
+        // Never before the start day, even for an older stored value below today's minimum of 0.
+        $from = Internships::addDays($today, -max(0, $this->settings->int('report_duty_offset_days')));
         $stmt = $this->pdo->prepare(
             'SELECT ' . Internships::COLUMNS . ', (SELECT COUNT(*) FROM report_duty_link l WHERE l.internship_id = i.id'
             . ' AND l.supervisor_email = i.supervisor_email) AS sent,'
             . ' (SELECT MAX(l.created_at) FROM report_duty_link l WHERE l.internship_id = i.id'
-            . ' AND l.supervisor_email = i.supervisor_email) AS last_sent' . Internships::FROM
+            . ' AND l.supervisor_email = i.supervisor_email) AS last_sent,'
+            . ' (SELECT COUNT(*) FROM report_duty_link l WHERE l.internship_id = i.id) AS total' . Internships::FROM
             . ' WHERE i.organisation_id = ? AND i.placement_submitted_at IS NOT NULL AND i.start_date <= ?'
             . ' AND i.end_date >= ? AND NOT EXISTS (SELECT 1 FROM report_duty r WHERE r.internship_id = i.id)'
             . ($only === null ? '' : ' AND i.id = ?')
             // Filter before the LIMIT, so interns already at the limit never crowd out the ones still due.
-            . ' HAVING sent < ? AND (last_sent IS NULL OR last_sent <= ?)'
+            . ' HAVING sent < ? AND total < ? AND (last_sent IS NULL OR last_sent <= ?)'
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
         $stmt->execute(array_merge([$this->org, $from, $today], $only === null ? [] : [$only], [
             $this->settings->int('report_duty_max_emails'),
+            2 * $this->settings->int('report_duty_max_emails'),
             gmdate('Y-m-d H:i:s', $this->now - $this->settings->int('report_duty_resend_days') * 86400),
         ]));
 
@@ -213,10 +218,11 @@ final class PlacementMail
     }
 
     /**
-     * Interns whose university supervisor should hear about the visit now: [internship, visit day, late?, industry
-     * notice already sent?].
+     * Interns with a visit email due now: [internship, visit day, late?, university supervisor reminder due?,
+     * industry notice already sent?]. The notice goes again to a new industry supervisor even when the university
+     * supervisor was already reminded.
      *
-     * @return list<array{Internship, string, bool, bool}>
+     * @return list<array{Internship, string, bool, bool, bool}>
      */
     private function visitsDue(?int $only): array
     {
@@ -229,11 +235,13 @@ final class PlacementMail
             . ' WHERE i.organisation_id = ? AND i.placement_submitted_at IS NOT NULL'
             . ' AND i.uni_supervisor_id IS NOT NULL AND i.start_date <= ? AND i.end_date >= ?'
             . ' AND NOT EXISTS (SELECT 1 FROM supervisor_visit v WHERE v.internship_id = i.id)'
-            // Already reminded for this stage: left out before the LIMIT (late = visit day before today).
-            . ' AND NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
+            // Nothing left to send: left out before the LIMIT (late = visit day before today).
+            . ' AND ((NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
             . " AND m.kind = 'visit_overdue')"
             . ' AND (i.start_date < ? OR NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
-            . " AND m.kind = 'visit_upcoming'))"
+            . " AND m.kind = 'visit_upcoming')))"
+            . ' OR NOT EXISTS (SELECT 1 FROM placement_reminder m WHERE m.internship_id = i.id'
+            . " AND m.kind = 'visit_industry_notice'))"
             . ($only === null ? '' : ' AND i.id = ?')
             . ' ORDER BY i.start_date, i.id LIMIT 500'
         );
@@ -246,8 +254,10 @@ final class PlacementMail
             $done = explode(',', (string) $row['reminded']);
             $dueOn = Internships::addDays((string) $row['start_date'], $offset);
             $overdue = $today > $dueOn;
-            if (!in_array($overdue ? 'visit_overdue' : 'visit_upcoming', $done, true)) {
-                $due[] = [Internships::shape($row), $dueOn, $overdue, in_array('visit_industry_notice', $done, true)];
+            $reminderDue = !in_array($overdue ? 'visit_overdue' : 'visit_upcoming', $done, true);
+            $noticeSent = in_array('visit_industry_notice', $done, true);
+            if ($reminderDue || !$noticeSent) {
+                $due[] = [Internships::shape($row), $dueOn, $overdue, $reminderDue, $noticeSent];
             }
         }
 
@@ -255,11 +265,28 @@ final class PlacementMail
     }
 
     /** @param Internship $i */
-    private function visitEmails(array $i, string $dueOn, bool $overdue, bool $noticeSent): void
+    private function visitEmails(array $i, string $dueOn, bool $overdue, bool $reminderDue, bool $noticeSent): void
     {
-        if (!is_string($i['uni_supervisor_email']) || $i['uni_supervisor_email'] === '') {
-            return;
+        $hasEmail = is_string($i['uni_supervisor_email']) && $i['uni_supervisor_email'] !== '';
+        if ($reminderDue && $hasEmail) {
+            $this->remind($i, $dueOn, $overdue);
         }
+        if (!$noticeSent) {
+            $this->attempt(function () use ($i, $dueOn): bool {
+                if (!$this->remember($i, 'visit_industry_notice')) {
+                    return false;
+                }
+                [$subject, $text] = MailText::visitNotice($i, $dueOn);
+                $this->mailer->send($i['supervisor_email'], $subject, $text);
+
+                return true;
+            });
+        }
+    }
+
+    /** @param Internship $i */
+    private function remind(array $i, string $dueOn, bool $overdue): void
+    {
         $this->attempt(function () use ($i, $dueOn, $overdue): bool {
             // Late: the "coming up" reminder is past, so it is marked too and never sent after this one.
             if (!$this->remember($i, $overdue ? 'visit_overdue' : 'visit_upcoming')) {
@@ -273,17 +300,6 @@ final class PlacementMail
 
             return true;
         });
-        if (!$noticeSent) {
-            $this->attempt(function () use ($i, $dueOn): bool {
-                if (!$this->remember($i, 'visit_industry_notice')) {
-                    return false;
-                }
-                [$subject, $text] = MailText::visitNotice($i, $dueOn);
-                $this->mailer->send($i['supervisor_email'], $subject, $text);
-
-                return true;
-            });
-        }
     }
 
     /**
@@ -309,6 +325,9 @@ final class PlacementMail
      */
     private function attempt(\Closure $send): void
     {
+        if ($this->full()) {
+            return;
+        }
         try {
             if (Transaction::run($this->pdo, $send)) {
                 $this->sent++;
@@ -317,6 +336,12 @@ final class PlacementMail
             $this->failed++;
             error_log('placement mail: one email not sent (' . $e::class . ')');
         }
+    }
+
+    /** The run's limit counts tries, failed ones too: a dead mail server must not keep one request busy. */
+    private function full(): bool
+    {
+        return $this->sent + $this->failed >= $this->max;
     }
 
     private function service(): ReportDutyService

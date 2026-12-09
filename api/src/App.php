@@ -265,8 +265,14 @@ final class App
     public function serve(Request $req): void
     {
         $this->deferMail = true;
-        $response = $this->handle($req);
-        if ($this->mailOrg === null) {
+        $this->mailOrg = null;
+        try {
+            $response = $this->handle($req);
+        } finally {
+            $this->deferMail = false;
+        }
+        $org = $this->takeMailOrg();
+        if ($org === null) {
             $response->send();
 
             return;
@@ -274,7 +280,6 @@ final class App
         // The browser stops waiting once it has Content-Length bytes; the work below runs after that.
         (new Response($response->status, $response->body, $response->headers + [
             'Content-Length' => (string) strlen($response->body),
-            'Connection' => 'close',
         ]))->send();
         ignore_user_abort(true);
         if (function_exists('fastcgi_finish_request')) {
@@ -285,7 +290,16 @@ final class App
             }
             flush();
         }
-        \Cpdc\Supervision\PlacementMail::whenDue($this, $this->mailOrg);
+        \Cpdc\Supervision\PlacementMail::whenDue($this, $org);
+    }
+
+    /** The organisation handle() left due emails for, if any; clears it so the next request starts clean. */
+    private function takeMailOrg(): ?int
+    {
+        $org = $this->mailOrg;
+        $this->mailOrg = null;
+
+        return $org;
     }
 
     public function pdo(): PDO

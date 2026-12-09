@@ -3,6 +3,7 @@
 // Dates are not typed: the server stamps the day the student reported and the time of signing.
 import { CheckCircle2, PenLine } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { ApiFailure, useLoad } from '../api';
 import { dayLabel } from '../logbook/types';
 import { errorText, Notice, SkeletonLines, Spinner } from '../ui/parts';
@@ -79,7 +80,8 @@ function SignForm({ token, form, onSigned }: { token: string; form: ReportDutyVi
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setTried(true);
+    // Render the error texts first, so the field that takes focus already says why it is wrong.
+    flushSync(() => setTried(true));
     if (missing) {
       // Take the signer to the first thing to fix.
       const field = (Object.keys(wrong) as (keyof typeof wrong)[]).find((key) => wrong[key]);

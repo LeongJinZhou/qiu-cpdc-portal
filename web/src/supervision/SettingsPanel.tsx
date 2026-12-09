@@ -57,7 +57,16 @@ export function SettingsPanel({ csrf, onSent }: { csrf: string; onSent: () => vo
           {load.error && <LoadError error={load.error} onRetry={load.reload} />}
           {!load.data && !load.error && <SkeletonLines lines={4} />}
           {/* The form keeps what was saved; the intern list reloads, as its visit dates follow the timing. */}
-          {load.data && <TimingForm initial={load.data} csrf={csrf} onSaved={onSent} />}
+          {load.data && (
+            <TimingForm
+              initial={load.data}
+              csrf={csrf}
+              onSaved={() => {
+                load.reload(); // fresh for the next visit to this tab; the open form keeps its own values
+                onSent();
+              }}
+            />
+          )}
         </div>
       )}
     </section>

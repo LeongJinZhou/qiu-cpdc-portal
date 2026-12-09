@@ -138,6 +138,10 @@ final class SupervisionTest extends HttpTestCase
             . base64_encode('not a png at all, just text')], 400, 'VALIDATION');
         $this->refused('POST', "/api/report-duty/$token", self::SIGN + ['signature' => FakePng::dataUrl(),
             'signed_at' => '2020-01-01'], 400, 'VALIDATION');
+        foreach (['supervisor_phone' => '------', 'supervisor_fax' => '12345'] as $field => $bad) {
+            $this->refused('POST', "/api/report-duty/$token", [$field => $bad] + self::SIGN
+                + ['signature' => FakePng::dataUrl()], 400, 'VALIDATION');
+        }
         $signed = $this->json('POST', "/api/report-duty/$token", self::SIGN + ['signature' => FakePng::dataUrl()]);
         $this->assertSame(200, $signed->status, $signed->body);
         $this->assertSame('2027-01-04', $this->body($signed)['reported_on']);
@@ -345,6 +349,14 @@ final class SupervisionTest extends HttpTestCase
         $this->sendDue();
         $this->assertCount(3, $this->mailsTo('staff@example.test'), 'the late reminder goes once');
         $this->assertSame(1, $this->stageTotal('visit_overdue'));
+
+        // A new industry supervisor still hears about the visit; the university supervisor is not reminded again.
+        $this->json('PATCH', "/api/supervision/$id/industry-supervisor", ['supervisor_name' => 'Fake New Boss',
+            'supervisor_email' => 'newboss@company.example', 'supervisor_phone' => '012-000 0000']);
+        $this->sendDue();
+        $this->assertCount(1, array_filter($this->mailsTo('newboss@company.example'), static fn (array $m): bool
+            => str_starts_with($m['subject'], 'University supervisor visit')));
+        $this->assertCount(3, $this->mailsTo('staff@example.test'));
     }
 
     public function testCpdcChangesTheSettingsAndTheIndustrySupervisor(): void
@@ -422,8 +434,9 @@ final class SupervisionTest extends HttpTestCase
         // Changing the address again and again: at most twice report_duty_max_emails links in all.
         $this->signInAs('student', 'student');
         for ($k = 1; $k <= 6; $k++) {
-            $this->json('PUT', '/api/placement', ['supervisor_email' => "boss$k@company.example",
+            $saved = $this->json('PUT', '/api/placement', ['supervisor_email' => "boss$k@company.example",
                 'change_reason' => 'correction'] + self::PLACEMENT);
+            $this->assertSame(200, $saved->status, $saved->body); // the cap, not the rate limit, stops the links
         }
         $this->assertSame(6, $this->countRows('SELECT COUNT(*) FROM report_duty_link'));
         $this->assertSame([], $this->mailsTo('boss5@company.example'));
