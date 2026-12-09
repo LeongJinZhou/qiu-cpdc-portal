@@ -1,0 +1,14 @@
+{
+  "$comment": "PUT /api/supervision/visits/{internship id}: the university supervisor's record of meeting the industry supervisor. The visit time is set by the server.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["visit_mode", "met_with", "student_status", "industry_feedback", "follow_up"],
+  "properties": {
+    "visit_mode": { "enum": ["in_person", "online", "phone"] },
+    "met_with": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
+    "student_status": { "enum": ["on_track", "needs_support", "at_risk"] },
+    "industry_feedback": { "type": "string", "minLength": 10, "maxLength": 5000, "pattern": "\\S" },
+    "notes": { "type": "string", "maxLength": 5000 },
+    "follow_up": { "type": "boolean" }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$comment": "PATCH /api/supervision/{internship id}/industry-supervisor (CPDC): correct the industry supervisor on record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["supervisor_name", "supervisor_email", "supervisor_phone"],
+  "properties": {
+    "supervisor_name": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
+    "supervisor_email": { "type": "string", "format": "email", "maxLength": 254 },
+    "supervisor_phone": { "type": "string", "pattern": "^[0-9+() -]{6,40}$" },
+    "remarks": { "type": "string", "maxLength": 500 }
+  }
+}

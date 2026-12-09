@@ -29,15 +29,24 @@ final class PlacementService
     /**
      * The placement (null before the first save), the survey answer (null until sent) and the change history.
      *
-     * @return array{placement: array<string, mixed>|null, satisfaction: array<string, mixed>|null,
-     *     changes: list<array<string, mixed>>, business_natures: list<string>}
+     * The student part comes from the Google directory (matric number, faculty) and the career profile (programme).
+     *
+     * @return array{student: array<string, string|null>, placement: array<string, mixed>|null,
+     *     satisfaction: array<string, mixed>|null, changes: list<array<string, mixed>>, business_natures: list<string>}
      */
     public function mine(int $org, int $studentId): array
     {
         $placement = $this->placement($org, $studentId);
         $id = $placement === null ? null : (int) $placement['id'];
+        $student = $this->pdo->prepare(
+            'SELECT u.display_name, u.matric_no, COALESCE(p.faculty, u.department) AS faculty, p.programme'
+            . ' FROM `user` u LEFT JOIN career_profile p ON p.user_id = u.id WHERE u.id = ? AND u.organisation_id = ?'
+        );
+        $student->execute([$studentId, $org]);
+        $row = $student->fetch(PDO::FETCH_ASSOC);
 
         return [
+            'student' => is_array($row) ? self::texts($row) : [],
             'placement' => $placement,
             'satisfaction' => $id === null ? null : $this->survey($id),
             'changes' => $id === null ? [] : $this->changes($id),
@@ -81,10 +90,16 @@ final class PlacementService
         $new = PlacementForm::fromBody($body, $student['email']);
         $reason = $body['change_reason'] ?? null;
         $remarks = trim((string) ($body['remarks'] ?? ''));
+        $programme = trim((string) $body['programme']);
         $org = $student['organisation_id'];
         $id = $student['id'];
 
-        Transaction::run($this->pdo, function () use ($org, $id, $new, $reason, $remarks): void {
+        Transaction::run($this->pdo, function () use ($org, $id, $new, $reason, $remarks, $programme): void {
+            // The programme lives on the career profile (one place for it); it is not part of the placement history.
+            $this->pdo->prepare(
+                'INSERT INTO career_profile (user_id, organisation_id, programme) VALUES (?, ?, ?)'
+                . ' ON DUPLICATE KEY UPDATE programme = VALUES(programme), updated_at = UTC_TIMESTAMP(3)'
+            )->execute([$id, $org, mb_substr($programme, 0, 200)]);
             $old = $this->placement($org, $id, true);
             if ($old === null) {
                 $columns = implode(', ', PlacementForm::FIELDS);
@@ -160,6 +175,34 @@ final class PlacementService
         });
 
         return $this->mine($org, $id);
+    }
+
+    /**
+     * Companies whose name contains $q, from submitted placements: the newest address of each, at most 8.
+     *
+     * @return list<array<string, string|null>>
+     */
+    public function companies(int $org, string $q): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT i.company, i.business_nature, i.company_address_1, i.company_address_2, i.company_address_3,'
+            . ' i.company_postcode, i.company_state, i.company_country FROM internship i'
+            . ' JOIN (SELECT company, MAX(id) AS id FROM internship WHERE organisation_id = ?'
+            . ' AND placement_submitted_at IS NOT NULL AND company LIKE ? GROUP BY company) newest ON newest.id = i.id'
+            . ' ORDER BY i.company LIMIT 8'
+        );
+        $stmt->execute([$org, '%' . addcslashes($q, '%_\\') . '%']);
+
+        return array_values(array_map(self::texts(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, string|null> every value as text, NULL kept
+     */
+    private static function texts(array $row): array
+    {
+        return array_map(static fn (mixed $v): ?string => $v === null ? null : (string) $v, $row);
     }
 
     /** @return array<string, mixed>|null */

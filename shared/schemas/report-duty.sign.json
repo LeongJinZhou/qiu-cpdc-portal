@@ -1,0 +1,16 @@
+{
+  "$comment": "POST /api/report-duty/{token}: the industry supervisor signs the report duty notification. The signature is a PNG data URL (checked by its bytes in Cpdc\\Supervision\\Signature). Dates are never sent: the server sets them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["supervisor_name", "supervisor_designation", "supervisor_phone", "duties", "reported_on_start", "confirm", "signature"],
+  "properties": {
+    "supervisor_name": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
+    "supervisor_designation": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
+    "supervisor_phone": { "type": "string", "pattern": "^[0-9+() -]{6,40}$" },
+    "supervisor_fax": { "type": "string", "pattern": "^([0-9+() -]{6,40})?$" },
+    "duties": { "type": "string", "minLength": 10, "maxLength": 5000, "pattern": "\\S" },
+    "reported_on_start": { "type": "boolean" },
+    "confirm": { "const": true },
+    "signature": { "type": "string", "minLength": 30, "maxLength": 270000 }
+  }
+}

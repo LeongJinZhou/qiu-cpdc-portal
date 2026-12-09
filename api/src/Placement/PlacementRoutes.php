@@ -16,6 +16,7 @@ final class PlacementRoutes
         return $router
             ->add('GET', '/api/placement', PlacementController::mine(...))
             ->add('PUT', '/api/placement', PlacementController::save(...))
+            ->add('GET', '/api/placement/companies', PlacementController::companies(...))
             ->add('PUT', '/api/placement/satisfaction', PlacementController::saveSurvey(...))
             ->add('GET', '/api/placements', PlacementAdminController::list(...))
             ->add('GET', '/api/placements/filters', PlacementAdminController::filters(...))

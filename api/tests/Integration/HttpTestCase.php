@@ -40,6 +40,8 @@ abstract class HttpTestCase extends DbTestCase
             "UPDATE setting SET value = '[\"qiu.edu.my\", \"example.test\"]'"
             . " WHERE setting_key = 'google_hosted_domains'"
         );
+        // Due placement emails run on page loads (GET /api/me) only in tests that ask for it (SupervisionTest).
+        $this->pdo->exec("UPDATE mail_sweep SET last_run_at = '2100-01-01 00:00:00'");
         $this->app = new App(
             App::routes(new Router()),
             fn () => $this->pdo,

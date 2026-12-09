@@ -34,12 +34,16 @@ foreach (
     'interview_session', 'php_session',
     // slice A: placement history and satisfaction answers
     'internship_change_log', 'internship_satisfaction',
+    // report duty form and supervisor visits
+    'report_duty', 'report_duty_link', 'supervisor_visit', 'placement_reminder',
     // slice B: survey rounds are re-created below, so local runs never pile them up
     'survey_response', 'survey_cycle'] as $table
 ) {
     $pdo->exec("DELETE FROM `$table`");
 }
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+// Due placement emails get their turn on the first page load after seeding.
+$pdo->exec("UPDATE mail_sweep SET last_run_at = '2000-01-01 00:00:00'");
 
 $user = $pdo->prepare(
     'INSERT INTO `user` (organisation_id, email, display_name, matric_no, department, role, onboarded_at, consent_at,'

@@ -1,11 +1,12 @@
 {
-  "$comment": "PUT /api/placement: the student's placement (industry visit) form. HR fields are needed only with has_hr_contact; change_reason is needed once the placement was submitted (checked in Cpdc\\Placement\\PlacementService).",
+  "$comment": "PUT /api/placement: the student's placement (industry visit) form. The programme is saved to the career profile. HR fields are needed only with has_hr_contact; change_reason is needed once the placement was submitted (checked in Cpdc\\Placement\\PlacementService).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["company", "business_nature", "company_address_1", "company_postcode", "company_state", "company_country",
+  "required": ["programme", "company", "business_nature", "company_address_1", "company_postcode", "company_state", "company_country",
     "start_date", "end_date", "batch_month", "batch_year", "monthly_allowance_rm", "roles_responsibilities",
     "has_hr_contact", "supervisor_name", "supervisor_email", "supervisor_phone"],
   "properties": {
+    "programme": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
     "company": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },
     "business_nature": { "type": "string", "maxLength": 80 },
     "company_address_1": { "type": "string", "minLength": 2, "maxLength": 200, "pattern": "\\S" },

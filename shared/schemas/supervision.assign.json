@@ -1,0 +1,10 @@
+{
+  "$comment": "POST /api/supervision/assign (CPDC): one university supervisor for these interns; null takes the supervisor away.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["internship_ids", "supervisor_id"],
+  "properties": {
+    "internship_ids": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "integer", "minimum": 1 } },
+    "supervisor_id": { "type": ["integer", "null"], "minimum": 1 }
+  }
+}

@@ -13,6 +13,7 @@ final class PlacementTest extends HttpTestCase
     use SignsInAs;
 
     private const PLACEMENT = [
+        'programme' => 'Bachelor of Fake Studies',
         'company' => 'Fake Engineering Sdn Bhd',
         'business_nature' => 'Information and communication',
         'company_address_1' => '1 Jalan Fake',

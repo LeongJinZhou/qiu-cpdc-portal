@@ -13,6 +13,7 @@ final class AnalyticsTest extends HttpTestCase
     use SignsInAs;
 
     private const PLACEMENT = [
+        'programme' => 'Bachelor of Fake Studies',
         'company' => '=Fake Data Sdn Bhd',
         'business_nature' => 'Information and communication',
         'company_address_1' => '1 Jalan Fake',

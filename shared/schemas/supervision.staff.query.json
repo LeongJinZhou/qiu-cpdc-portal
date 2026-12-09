@@ -1,0 +1,8 @@
+{
+  "$comment": "GET /api/supervision/staff (CPDC): staff who may supervise, by name, email or department.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "q": { "type": "string", "maxLength": 100 }
+  }
+}

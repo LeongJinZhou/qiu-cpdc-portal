@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Cpdc\Logbook\Mail;
 
-/** Picks the mail driver from MAIL_DRIVER: "log" (default outside production) or "mail" (needs MAIL_FROM). */
+/**
+ * Picks the mail driver from MAIL_DRIVER: "log" (default outside production), "mail" (needs MAIL_FROM) or "smtp"
+ * (needs SMTP_HOST and MAIL_FROM; SmtpMailer::fromEnv).
+ */
 final class Mailers
 {
     public static function fromEnv(string $storageDir): Mailer
@@ -17,7 +20,8 @@ final class Mailers
         return match ($driver) {
             'log' => new LogMailer(self::logFile($storageDir)),
             'mail' => new PhpMailMailer(trim((string) getenv('MAIL_FROM'))),
-            default => throw new \RuntimeException('MAIL_DRIVER must be log or mail'),
+            'smtp' => SmtpMailer::fromEnv(),
+            default => throw new \RuntimeException('MAIL_DRIVER must be log, mail or smtp'),
         };
     }
 

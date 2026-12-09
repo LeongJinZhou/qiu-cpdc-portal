@@ -92,6 +92,7 @@ final class App
         \Cpdc\Survey\SliceBRoutes::add($router);
         // --- slice B (end) ---
         \Cpdc\Analytics\AnalyticsController::routes($router); // slice C: analytics and the 360 view
+        \Cpdc\Supervision\SupervisionRoutes::add($router); // report duty form, supervisor visits
 
         $router
             ->add('GET', '/api/health', fn () => Response::json(['status' => 'ok']), public: true)
@@ -236,6 +237,10 @@ final class App
             }
         } finally {
             Session::close();
+        }
+        // No cron: each signed-in page load (GET /api/me) gives the due placement emails a turn (throttled inside).
+        if ($req->method === 'GET' && $req->path === '/api/me' && $req->user !== null && $response->status === 200) {
+            \Cpdc\Supervision\PlacementMail::whenDue($this, $req->user['organisation_id']);
         }
         if ($req->method === 'HEAD') {
             $response = new Response($response->status, '', $response->headers);
