@@ -97,6 +97,7 @@ final class App
         // --- slice B (end) ---
         \Cpdc\Analytics\AnalyticsController::routes($router); // slice C: analytics and the 360 view
         \Cpdc\Supervision\SupervisionRoutes::add($router); // report duty form, supervisor visits
+        \Cpdc\Skills\SkillAreaController::routes($router); // part C: CPDC keeps the skill areas
 
         $router
             ->add('GET', '/api/health', fn () => Response::json(['status' => 'ok']), public: true)

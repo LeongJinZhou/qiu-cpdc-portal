@@ -6,6 +6,32 @@ export interface SkillArea {
   description: string;
 }
 
+/** What builds one skill area for this person (GET /api/skills, `growth`, by area id). */
+export interface AreaGrowth {
+  attended: GrowthWorkshop[];
+  upcoming: GrowthWorkshop[];
+  steps: { id: number; title: string; path_title: string; done: boolean }[];
+}
+
+export interface GrowthWorkshop {
+  id: number;
+  title: string;
+  starts_at: string;
+  starts_local: string;
+}
+
+/** A skill area as CPDC's screen lists it (GET /api/skills/manage). */
+export interface ManagedArea {
+  id: number;
+  name: string;
+  description: string;
+  retired: boolean;
+  ratings: number;
+  jobs: number;
+  workshops: number;
+  steps: number;
+}
+
 export interface Assessment {
   id: number;
   created_at: string;

@@ -3,7 +3,8 @@ import { ArrowLeft, Building2, CheckCircle2, ExternalLink, FileText, Gauge, MapP
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { JobFacts } from './JobFacts';
 import { ApiFailure, apiGet, apiPostForm, apiWrite, useLoad } from '../api';
-import type { Me } from '../auth';
+import { can, type Me } from '../auth';
+import { PractiseButton } from '../interview/PractiseButton';
 import { LevelPips } from '../skills/LevelPips';
 import { LoadError, Notice, SkeletonLines, Spinner, errorText } from '../ui/parts';
 import { Closing } from './Closing';
@@ -63,7 +64,7 @@ export function JobView({
       <JobFacts job={job} />
 
       {job.my_application ? (
-        <ApplicationState job={job} csrf={me.csrf_token} focusOnMount={justApplied} go={go} onChanged={(next) => { setFresh(next); onApplied(); }} />
+        <ApplicationState job={job} csrf={me.csrf_token} focusOnMount={justApplied} go={go} canPractise={can(me, 'interview.practice')} onChanged={(next) => { setFresh(next); onApplied(); }} />
       ) : job.open ? (
         <ApplyForm job={job} csrf={me.csrf_token} go={go} onDone={(next) => { setJustApplied(true); setFresh(next); onApplied(); }} />
       ) : (
@@ -222,6 +223,7 @@ function ApplicationState({
   csrf,
   focusOnMount,
   go,
+  canPractise,
   onChanged,
 }: {
   job: JobDetail;
@@ -229,6 +231,8 @@ function ApplicationState({
   /** True right after sending: the success box takes the focus so a screen reader hears it. */
   focusOnMount: boolean;
   go: (to: string) => void;
+  /** Shows "Practise for this interview" (part C) when the person may use interview practice. */
+  canPractise: boolean;
   onChanged: (job: JobDetail) => void;
 }) {
   const application = job.my_application;
@@ -275,6 +279,7 @@ function ApplicationState({
           </div>
         )}
         {error && <Notice tone="error">{error}</Notice>}
+        {canPractise && <div><PractiseButton applicationId={application.id} jobTitle={job.title} csrf={csrf} go={go} /></div>}
         {canWithdraw && !confirming && (
           <div><button type="button" className="btn btn-small" onClick={() => setConfirming(true)}>Withdraw application</button></div>
         )}

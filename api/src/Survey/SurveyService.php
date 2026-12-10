@@ -299,7 +299,8 @@ final class SurveyService
         }
         $this->cycle($admin['organisation_id'], $id);
         $out = [];
-        foreach ($this->submitted($admin['organisation_id'], $id) as $s) {
+        // part C: programme and semester are hidden for a group of fewer than five who sent a response
+        foreach (SurveyPrivacy::mask($this->submitted($admin['organisation_id'], $id)) as $s) {
             if (isset($s['comments'][$key])) {
                 $out[] = ['faculty' => $s['faculty'], 'programme' => $s['programme'], 'semester' => $s['semester'],
                     'text' => $s['comments'][$key]];
@@ -322,9 +323,10 @@ final class SurveyService
         $items = array_keys(SurveyForm::items());
         $texts = SurveyForm::textKeys();
         $rows = [];
-        foreach ($this->submitted($admin['organisation_id'], $id) as $s) {
+        // part C: programme and semester are hidden for a group of fewer than five who sent a response
+        foreach (SurveyPrivacy::mask($this->submitted($admin['organisation_id'], $id)) as $s) {
             $row = [$s['id'], WorkshopTime::readable($s['submitted_at'], $this->zone), $s['faculty'], $s['programme'],
-                $s['semester']];
+                $s['small'] ? SurveyPrivacy::SMALL : $s['semester']];
             foreach ($items as $key) {
                 $value = $s['answers'][$key] ?? '';
                 $row[] = $value === SurveyForm::NA ? 'N/A' : $value;

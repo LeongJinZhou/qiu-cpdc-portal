@@ -13,7 +13,8 @@ import './interview.css';
 export function InterviewPage({ me }: { me: Me }) {
   const status = useLoad('interview-status', () => apiGet<Status>('/api/interview/status'));
   const sessions = useLoad('interview-sessions', () => apiGet<{ items: SessionSummary[] }>('/api/interview/sessions'));
-  const [open, setOpen] = useState<number | null>(null);
+  // A session started from a job ("Practise for this interview") arrives as ?session=<id>.
+  const [open, setOpen] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('session')) || null);
 
   if (status.error && !status.data) {
     return (
@@ -25,7 +26,11 @@ export function InterviewPage({ me }: { me: Me }) {
   }
   if (!status.data) return <SkeletonLines lines={5} />;
 
-  const back = () => { setOpen(null); sessions.reload(); };
+  const back = () => {
+    setOpen(null);
+    sessions.reload();
+    if (window.location.search) window.history.replaceState({}, '', window.location.pathname);
+  };
   return (
     <>
       <PageHead title="Interview practice">

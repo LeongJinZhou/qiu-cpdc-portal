@@ -151,6 +151,19 @@
   text-decoration-color: var(--faint);
 }
 
+/* The skill-area tags of a step sit under its text, in line with it (the checkbox is about 26px wide). */
+.cp-steps .sk-tags {
+  margin: 2px 0 0 26px;
+}
+
+.cp-steps .sk-tags li {
+  padding: 2px 10px;
+}
+
+.cp-steps .sk-tags li:hover {
+  background: var(--info-tint);
+}
+
 .cp-step-title {
   display: block;
   font-weight: 550;

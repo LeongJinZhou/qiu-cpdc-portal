@@ -29,6 +29,7 @@
 .pl-grid-4 {
   display: grid;
   gap: 14px;
+  align-items: start; /* part C: a field with a hint no longer stretches its neighbours' inputs out of line */
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 

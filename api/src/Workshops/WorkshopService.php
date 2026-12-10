@@ -8,6 +8,7 @@ use Cpdc\Audit\Audit;
 use Cpdc\Db\Transaction;
 use Cpdc\Http\ApiError;
 use Cpdc\Http\Paginator;
+use Cpdc\Skills\SkillLinks;
 use PDO;
 
 /**
@@ -17,7 +18,8 @@ use PDO;
  *
  * @phpstan-type User array{id: int, organisation_id: int, role: string, ...}
  * @phpstan-type Saved array{title: string, description?: string|null, starts_at: string, ends_at: string,
- *     mode: string, venue?: string|null, online_url?: string|null, capacity: int, audience: list<string>}
+ *     mode: string, venue?: string|null, online_url?: string|null, capacity: int, audience: list<string>,
+ *     skill_area_ids?: list<int>}
  */
 final class WorkshopService
 {
@@ -104,7 +106,7 @@ final class WorkshopService
     {
         $values = $this->clean($data, $now, null);
 
-        return Transaction::run($this->pdo, function () use ($admin, $values): int {
+        return Transaction::run($this->pdo, function () use ($admin, $values, $data): int {
             $this->pdo->prepare(
                 'INSERT INTO workshop (organisation_id, title, description, starts_at, ends_at, mode, venue,'
                 . ' online_url, capacity, audience, checkin_code, created_by)'
@@ -115,6 +117,8 @@ final class WorkshopService
                 $values['audience'], self::newCode(), $admin['id'],
             ]);
             $id = (int) $this->pdo->lastInsertId();
+            // part C: the skill areas this workshop builds
+            (new SkillLinks($this->pdo))->setForWorkshop($admin['organisation_id'], $id, $data['skill_area_ids'] ?? []);
             Audit::log($this->pdo, $admin, 'workshop.create', "workshop:$id", ['title' => $values['title']]);
 
             return $id;
@@ -153,6 +157,9 @@ final class WorkshopService
                 $values['venue'], $values['online_url'], $values['capacity'], $values['audience'],
                 $id, $admin['organisation_id'],
             ]);
+            if (isset($data['skill_area_ids'])) { // part C: left out = unchanged
+                (new SkillLinks($this->pdo))->setForWorkshop($admin['organisation_id'], $id, $data['skill_area_ids']);
+            }
             $moved = $this->promote($id, $values['capacity']);
             Audit::log($this->pdo, $admin, 'workshop.update', "workshop:$id", ['moved_up' => $moved]);
         });
@@ -492,6 +499,7 @@ final class WorkshopService
             'capacity' => $capacity,
             'audience' => $audience,
             'status' => $row['status'],
+            'skill_areas' => (new SkillLinks($this->pdo))->forWorkshops([(int) $row['id']])[(int) $row['id']] ?? [],
             'going_count' => $going,
             'waitlist_count' => (int) $row['waitlist_count'],
             'spots_left' => max(0, $capacity - $going),

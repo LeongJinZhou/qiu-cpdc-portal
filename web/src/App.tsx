@@ -42,6 +42,7 @@ import { SurveyManage } from './survey/SurveyManage';
 import { SurveyPage } from './survey/SurveyPage';
 // --- slice B (end) ---
 import { AnalyticsPage } from './analytics/AnalyticsPage'; // slice C
+import { SkillAreasManage } from './skills/SkillAreasManage'; // part C
 
 type State = { kind: 'loading' } | { kind: 'error'; error: unknown } | { kind: 'out' } | { kind: 'in'; me: Me };
 
@@ -76,6 +77,7 @@ const TITLES: Record<string, string> = {
   '/assessment-insights': 'Assessment results',
   // --- slice B (end) ---
   '/analytics': 'Analytics', // slice C
+  '/skill-areas': 'Skill areas', // part C
 };
 
 export function App() {
@@ -218,6 +220,7 @@ export function App() {
       {page === '/surveys/manage' && <SurveyManage me={me} />}
       {/* --- slice B (end) --- */}
       {page === '/analytics' && <AnalyticsPage me={me} go={go} />}
+      {page === '/skill-areas' && <SkillAreasManage me={me} />} {/* part C */}
     </Shell>
   );
 }

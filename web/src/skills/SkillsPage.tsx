@@ -1,18 +1,21 @@
 // Skills diagnostics: rate yourself per area (kept over time), see progress, and the gap against a chosen job.
-import { Gauge, Target } from 'lucide-react';
+import { CalendarDays, Gauge, Target } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { apiGet, apiWrite, useLoad } from '../api';
 import type { Me } from '../auth';
 import { dateLabel } from '../profile/types';
+import { dayLabel } from '../workshops/types';
 import { PageHead } from '../shell/Shell';
 import { Empty, LoadError, Notice, SkeletonLines, Spinner, errorText } from '../ui/parts';
 import { LEVEL_LABEL, LevelPips } from './LevelPips';
-import type { Assessment, GapView, SkillArea } from './types';
+import type { AreaGrowth, Assessment, GapView, SkillArea } from './types';
 import '../jobs/jobs.css';
 import './skills.css';
 
 interface SkillsData {
   areas: SkillArea[];
+  retired_areas: SkillArea[];
+  growth: Record<string, AreaGrowth>;
   history: Assessment[];
   jobs: { id: number; title: string; employer_name: string }[];
 }
@@ -32,7 +35,7 @@ export function SkillsPage({ me }: { me: Me }) {
     );
   }
   if (!load.data) return <SkeletonLines lines={8} />;
-  const { areas, jobs } = load.data;
+  const { areas, jobs, growth, retired_areas: retired } = load.data;
   const past = history ?? load.data.history;
 
   return (
@@ -63,9 +66,10 @@ export function SkillsPage({ me }: { me: Me }) {
               </>
             )}
           </section>
-          <Progress areas={areas} history={past} />
+          <Progress areas={[...areas, ...retired]} history={past} />
         </div>
       </div>
+      <BuildSkills areas={areas} growth={growth} />
     </>
   );
 }
@@ -177,6 +181,55 @@ function GapPanel({ jobId, rated }: { jobId: number; rated: boolean }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Part C: per skill area, the workshops the person attended, the upcoming ones that build it and its career-path steps. */
+function BuildSkills({ areas, growth }: { areas: SkillArea[]; growth: Record<string, AreaGrowth> }) {
+  const shown = areas.filter((a) => growth[String(a.id)]);
+  return (
+    <section className="panel panel-pad stack" style={{ marginTop: 20 }} aria-labelledby="build-h">
+      <div>
+        <h2 id="build-h">Build your skills</h2>
+        <p className="small muted" style={{ marginTop: 4 }}>The workshops and career-path steps CPDC links to each skill area.</p>
+      </div>
+      {shown.length === 0 ? (
+        <Empty icon={CalendarDays} title="Nothing linked yet">When CPDC links a workshop or a career-path step to a skill area, it shows up here.</Empty>
+      ) : (
+        <ul className="sk-build-list">
+          {shown.map((area) => {
+            const g = growth[String(area.id)];
+            return (
+              <li key={area.id}>
+                <h3>{area.name}</h3>
+                {g.attended.length > 0 && (
+                  <div className="sk-build-group">
+                    <span className="small muted">Attended</span>
+                    <ul>{g.attended.map((w) => <li key={w.id} className="done">{w.title} <span className="small muted num">{dayLabel(w.starts_at)}</span></li>)}</ul>
+                  </div>
+                )}
+                {g.upcoming.length > 0 && (
+                  <div className="sk-build-group">
+                    <span className="small muted">Coming up</span>
+                    <ul>
+                      {g.upcoming.map((w) => (
+                        <li key={w.id}><a href="/workshops">{w.title}</a> <span className="small muted num">{dayLabel(w.starts_at)}</span></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {g.steps.length > 0 && (
+                  <div className="sk-build-group">
+                    <span className="small muted">On your career path</span>
+                    <ul>{g.steps.map((s) => <li key={s.id} className={s.done ? 'done' : undefined}>{s.title} <span className="small muted">({s.path_title}{s.done ? ', done' : ''})</span></li>)}</ul>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

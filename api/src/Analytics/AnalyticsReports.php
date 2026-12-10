@@ -60,6 +60,32 @@ final class AnalyticsReports
     }
 
     /**
+     * The jobs funnel: one row per job that got applications from the people counted, with its applications per
+     * stage (AnalyticsService::STAGES). The date range narrows the applications by their date.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function jobFunnel(AnalyticsFilters $f): array
+    {
+        [$people, $args] = $f->people();
+        [$range, $rArgs] = $f->period('a.created_at');
+        $stages = implode(', ', array_map(
+            static fn (string $s): string => "SUM(a.status = '$s') AS stage_$s",
+            AnalyticsService::STAGES
+        ));
+
+        return $this->rows(
+            "SELECT j.title, e.name AS employer, j.job_type, j.status, j.closing_date, j.created_at,"
+            . " COUNT(*) AS applications, $stages"
+            . ' FROM job_application a JOIN job_posting j ON j.id = a.job_id JOIN employer e ON e.id = j.employer_id'
+            . " WHERE j.organisation_id = ? AND a.user_id IN ($people)$range"
+            . ' GROUP BY j.id, j.title, e.name, j.job_type, j.status, j.closing_date, j.created_at'
+            . ' ORDER BY applications DESC, j.title, j.id',
+            [$f->org, ...$args, ...$rArgs]
+        );
+    }
+
+    /**
      * @param list<mixed> $args
      * @return list<array<string, mixed>>
      */

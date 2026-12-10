@@ -11,6 +11,7 @@ import { ChartPie } from 'lucide-react'; // slice C
 import { can, ROLE_LABEL, type Me } from '../auth';
 import { Avatar } from '../ui/parts';
 import { NAV_2A } from '../logbook/nav2a'; // slice 2a
+import { watchScrollRegions } from './scrollRegions'; // part C
 import './shell.css';
 
 interface NavItem {
@@ -50,6 +51,7 @@ export const NAV: NavItem[] = [
   { path: '/surveys/manage', label: 'Survey results', icon: ChartColumn, permission: 'survey.manage' },
   // --- slice B (end) ---
   { path: '/analytics', label: 'Analytics', icon: ChartPie, permission: 'analytics.view' }, // slice C
+  { path: '/skill-areas', label: 'Skill areas', icon: Gauge, permission: 'skills.manage' }, // part C
 ];
 
 /** Menu sections. NAV keeps its order (the first allowed item is the person's home); this only groups it. */
@@ -64,7 +66,7 @@ const GROUPS: { label: string; paths: string[] }[] = [
   {
     label: 'CPDC',
     paths: ['/analytics', '/alumni', '/people', '/registrations', '/internships', '/showcase', '/employers', '/learning-checks',
-      '/assessment-builder', '/surveys/manage', '/mentoring', '/questions', '/audit'],
+      '/assessment-builder', '/surveys/manage', '/mentoring', '/questions', '/skill-areas', '/audit'], // part C: /skill-areas
   },
 ];
 
@@ -102,6 +104,9 @@ export function Shell({
   const menuButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   const groups = navGroups(NAV.filter((item) => can(me, item.permission)));
+  // part C: a table that scrolls sideways gets a focus stop and a name
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => (main.current ? watchScrollRegions(main.current) : undefined), []);
 
   // The phone drawer: opens at the top with focus on the first item, the page behind does not scroll, and Escape
   // closes it and returns focus to the Menu button.
@@ -174,7 +179,7 @@ export function Shell({
             </div>
           ))}
         </nav>
-        <main className="shell-main">{children}</main>
+        <main ref={main} className="shell-main">{children}</main>
       </div>
     </>
   );

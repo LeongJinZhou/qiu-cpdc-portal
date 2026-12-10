@@ -1,0 +1,10 @@
+{
+  "$comment": "POST /api/skills/manage and PUT /api/skills/manage/{id} (CPDC, skills.manage): one skill area's name and description.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "description": { "type": "string", "maxLength": 300 }
+  }
+}

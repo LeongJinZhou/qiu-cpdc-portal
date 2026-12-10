@@ -1,0 +1,9 @@
+{
+  "$comment": "PATCH /api/skills/manage/{id}: retire a skill area (old ratings stay) or bring it back.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["retired"],
+  "properties": {
+    "retired": { "type": "boolean" }
+  }
+}

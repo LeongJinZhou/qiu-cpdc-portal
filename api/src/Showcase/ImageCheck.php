@@ -19,8 +19,9 @@ final class ImageCheck
         IMAGETYPE_WEBP => ['mime' => 'image/webp', 'ext' => 'webp'],
     ];
     private const MAX_SIDE = 6000;
+    private const MAX_PIXELS = 24_000_000;
 
-    /** @return array{mime: string, ext: string, path: string} */
+    /** @return array{mime: string, ext: string, path: string, type: int} */
     public static function check(?UploadedFile $file, int $maxBytes): array
     {
         if ($file === null) {
@@ -41,7 +42,12 @@ final class ImageCheck
             throw new ApiError(415, 'UNSUPPORTED_IMAGE', 'The image must be at most 6000 pixels on each side.');
         }
 
-        return self::TYPES[$info[2]] + ['path' => $file->path];
+        // GD holds the picture decoded (about 5 bytes a pixel) while it writes it again without EXIF.
+        if ($info[0] * $info[1] > self::MAX_PIXELS) {
+            throw new ApiError(415, 'UNSUPPORTED_IMAGE', 'The image must be at most 24 megapixels.');
+        }
+
+        return self::TYPES[$info[2]] + ['path' => $file->path, 'type' => $info[2]];
     }
 
     /** A new random stored name: 32 hex characters and the extension of the checked type. */

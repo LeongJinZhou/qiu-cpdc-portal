@@ -1,0 +1,92 @@
+/* Part C: the browser prints the 360 view (/people/:id) and the analytics management report. No PDF library: choose
+   "Save as PDF" in the print window. On screen the print-only header is hidden and nothing else changes. */
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: #fff;
+    font-size: 10.5pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* The frame, the menu, filters, buttons and forms do not print. */
+  .shell-top,
+  .shell-nav,
+  .no-print {
+    display: none !important;
+  }
+
+  .shell-body {
+    display: block;
+    max-width: none;
+  }
+
+  .shell-main {
+    padding: 0;
+  }
+
+  .print-only {
+    display: block;
+    margin-bottom: 12pt;
+    padding-bottom: 8pt;
+    border-bottom: 1.5pt solid #1d1d1f;
+  }
+
+  .print-only h1 {
+    font-size: 18pt;
+    margin: 2pt 0 4pt;
+  }
+
+  .print-only p {
+    margin: 0;
+    color: #444;
+  }
+
+  .panel,
+  .kpi {
+    box-shadow: none;
+    border: 0.75pt solid #bbb;
+    border-radius: 6pt;
+    break-inside: avoid;
+  }
+
+  .panel-pad {
+    padding: 10pt 12pt;
+  }
+
+  .an-grid {
+    gap: 10pt;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8pt;
+  }
+
+  /* Tables show every row, never a scroll box. */
+  .table-wrap {
+    overflow: visible;
+  }
+
+  .table tr {
+    break-inside: avoid;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .profile-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}

@@ -17,7 +17,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
   const p = load.data;
   return (
     <>
-      <a className="back-link" href="/people" onClick={(e) => { e.preventDefault(); go('/people'); }}>
+      <a className="back-link no-print" href="/people" onClick={(e) => { e.preventDefault(); go('/people'); }}>
         <ArrowLeft size={16} aria-hidden="true" /> People
       </a>
       {load.error && <LoadError error={load.error} onRetry={load.reload} />}
@@ -104,7 +104,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
                 </dl>
               </section>
               {me.user.id !== p.id && p.role !== 'superadmin' && p.role !== 'pending' && (
-                <RoleTools me={me} person={p} onChanged={load.reload} />
+                <div className="no-print"><RoleTools me={me} person={p} onChanged={load.reload} /></div>
               )}
             </div>
           </div>
@@ -124,7 +124,8 @@ function RoleTools({ me, person, onChanged }: { me: Me; person: Profile; onChang
   const choices = ASSIGNABLE.filter((r) => r !== 'admin' || superadmin);
   const canChangeRole = person.role !== 'alumni' && (superadmin || person.role !== 'admin');
   // Nothing to change (an alumnus, or an admin seen by an admin): no empty "Access" panel.
-  if (!canChangeRole && person.role !== 'student') return null;
+  // (After a change the panel stays until the page is left, so the confirmation is not lost to the reload.)
+  if (!canChangeRole && person.role !== 'student' && message === null) return null;
 
   async function changeRole(event: FormEvent) {
     event.preventDefault();

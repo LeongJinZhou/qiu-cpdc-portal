@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24, cache: npm }
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with: { php-version: "8.3", extensions: pdo_mysql, coverage: none, tools: "composer:v2" }
+        with: { php-version: "8.3", extensions: pdo_mysql, gd, coverage: none, tools: "composer:v2" }
       - name: Test database and fake .env
         run: |
           cp .env.example .env
@@ -46,6 +46,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:api
+      - name: Web unit tests (once, on the MySQL leg)
+        if: matrix.db == 'mysql:8.4'
+        run: npx vitest run web
       - run: npm run build
       - run: npx playwright install --with-deps chromium && npm run test:e2e
       - run: npm audit --audit-level=high

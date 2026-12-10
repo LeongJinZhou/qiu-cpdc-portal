@@ -1,0 +1,6 @@
+{
+  "$comment": "POST /api/applications/{id}/practise: start interview practice for a job the person applied for. No fields: the job comes from the application.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}

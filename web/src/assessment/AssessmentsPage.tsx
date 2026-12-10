@@ -43,7 +43,7 @@ export function AssessmentList({ go }: { go: (to: string) => void }) {
                   <Printer size={15} aria-hidden="true" /> Report
                 </a>
               )}
-              <a className={`btn btn-small${a.latest ? '' : ' btn-primary'}`} href={`/assessments/${a.id}`} onClick={open(a.id)}>
+              <a className={`btn btn-small${a.latest ? '' : ' btn-primary'}`} href={`/assessments/${a.id}`} onClick={open(a.id)} aria-label={`${a.latest ? 'Take again' : 'Start'}: ${a.title}`}>
                 {a.latest ? 'Take again' : 'Start'}
               </a>
             </div>

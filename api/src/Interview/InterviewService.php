@@ -22,6 +22,9 @@ final class InterviewService
     /** A claimed answer with no feedback after this long (a request that died) can be answered again. */
     public const CLAIM_SECONDS = 120;
 
+    private const JOB_TYPE = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'internship' => 'Internship',
+        'contract' => 'Contract'];
+
     public function __construct(private readonly PDO $pdo)
     {
     }
@@ -64,21 +67,84 @@ final class InterviewService
      */
     public function start(array $user, string $field, int $count, string $now): int
     {
-        $org = $user['organisation_id'];
-        $stmt = $this->pdo->prepare(
-            'SELECT id, field, question, tip FROM interview_question WHERE organisation_id = ? AND active = 1'
-            . ' AND field = ? ORDER BY RAND() LIMIT ' . max(1, $count)
-        );
-        $stmt->execute([$org, $field]);
-        $questions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $questions = $this->questions($user['organisation_id'], $field, $count);
         if ($questions === []) {
             throw ApiError::validation('field', 'There are no questions for this field yet.');
         }
 
-        return Transaction::run($this->pdo, function () use ($user, $org, $questions, $now): int {
+        return $this->create($user, (string) $questions[0]['field'], null, $questions, $now);
+    }
+
+    /**
+     * Starts a session for a job the person applied for (part C). The session's field is the job's title and type,
+     * which is also the context the coach reads; the questions come from the bank's General field (any active
+     * question when General is empty). The application must be the person's own.
+     *
+     * @param Actor $user
+     * @return int session id
+     */
+    public function startForApplication(array $user, int $applicationId, int $count, string $now): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT j.id, j.title, j.job_type FROM job_application a JOIN job_posting j ON j.id = a.job_id'
+            . ' WHERE a.id = ? AND a.user_id = ? AND a.organisation_id = ?'
+        );
+        $stmt->execute([$applicationId, $user['id'], $user['organisation_id']]);
+        $job = $stmt->fetch(PDO::FETCH_ASSOC) ?: throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+        $questions = $this->questions($user['organisation_id'], 'General', $count)
+            ?: $this->questions($user['organisation_id'], null, $count);
+        if ($questions === []) {
+            throw ApiError::validation('field', 'There are no questions yet.');
+        }
+
+        return $this->create(
+            $user,
+            self::jobField((string) $job['title'], (string) $job['job_type']),
+            (int) $job['id'],
+            $questions,
+            $now
+        );
+    }
+
+    /** "Data Intern (Internship)", cut to the 80 characters the session's field holds. */
+    public static function jobField(string $title, string $type): string
+    {
+        $suffix = ' (' . (self::JOB_TYPE[$type] ?? $type) . ')';
+        $title = trim($title);
+        $room = 80 - mb_strlen($suffix);
+
+        return (mb_strlen($title) > $room ? rtrim(mb_substr($title, 0, $room - 1)) . '…' : $title) . $suffix;
+    }
+
+    /**
+     * Random active questions of one field, or of any field when $field is null.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function questions(int $org, ?string $field, int $count): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, field, question, tip FROM interview_question WHERE organisation_id = ? AND active = 1'
+            . ($field === null ? '' : ' AND field = ?') . ' ORDER BY RAND() LIMIT ' . max(1, $count)
+        );
+        $stmt->execute($field === null ? [$org] : [$org, $field]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * @param Actor $user
+     * @param list<array<string, mixed>> $questions
+     */
+    private function create(array $user, string $field, ?int $jobId, array $questions, string $now): int
+    {
+        $org = $user['organisation_id'];
+
+        return Transaction::run($this->pdo, function () use ($user, $org, $field, $jobId, $questions, $now): int {
             $this->pdo->prepare(
-                'INSERT INTO interview_session (organisation_id, user_id, field, started_at) VALUES (?, ?, ?, ?)'
-            )->execute([$org, $user['id'], $questions[0]['field'], $now]);
+                'INSERT INTO interview_session (organisation_id, user_id, field, job_id, started_at)'
+                . ' VALUES (?, ?, ?, ?, ?)'
+            )->execute([$org, $user['id'], $field, $jobId, $now]);
             $session = (int) $this->pdo->lastInsertId();
             $item = $this->pdo->prepare(
                 'INSERT INTO interview_item (organisation_id, session_id, user_id, position, question_id, question,'

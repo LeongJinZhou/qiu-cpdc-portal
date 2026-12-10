@@ -1,6 +1,7 @@
 // CPDC creates or edits a workshop. Times are typed in Malaysia time; the server checks everything again.
 import { useState, type FormEvent } from 'react';
 import { ApiFailure, apiWrite } from '../api';
+import { SkillAreaPicker } from '../skills/SkillAreaPicker';
 import { Notice, Spinner, errorText } from '../ui/parts';
 import { AUDIENCE_LABEL, type Audience, type Workshop, type WorkshopDraft } from './types';
 
@@ -23,8 +24,9 @@ function draftOf(w: Workshop | null): WorkshopDraft {
         online_url: w.online_url ?? '',
         capacity: w.capacity,
         audience: w.audience,
+        skill_area_ids: w.skill_areas.map((a) => a.id),
       }
-    : { title: '', description: '', starts_at: '', ends_at: '', mode: 'in_person', venue: '', online_url: '', capacity: 40, audience: ['student'] };
+    : { title: '', description: '', starts_at: '', ends_at: '', mode: 'in_person', venue: '', online_url: '', capacity: 40, audience: ['student'], skill_area_ids: [] };
 }
 
 /** The first problem a person can fix before sending, or null. */
@@ -146,6 +148,7 @@ export function WorkshopForm({
           </div>
         </fieldset>
       </div>
+      <SkillAreaPicker idPrefix="ws-skill" legend="Skills it builds" selected={draft.skill_area_ids} current={workshop?.skill_areas} onChange={(ids) => set('skill_area_ids', ids)} />
       {problem && <Notice tone="error">{problem.text}</Notice>}
       <div className="row ws-form-actions">
         <button type="submit" className="btn btn-primary" disabled={saving}>

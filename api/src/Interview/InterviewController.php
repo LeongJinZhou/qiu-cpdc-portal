@@ -56,6 +56,22 @@ final class InterviewController
         return Response::json($service->session($user, $id), 201);
     }
 
+    /**
+     * Practise for a job the person applied for (part C): the session's field is the job's title and type.
+     *
+     * @param array<string, string> $params
+     */
+    public static function practise(Request $req, array $params, App $app): Response
+    {
+        $user = self::user($req, $app, 'interview.practice');
+        (new Validator())->validate(ProfileController::SCHEMAS . 'interview-practise.json', $req->json());
+        $count = $app->settings($user['organisation_id'])->int('interview_questions_per_session');
+        $service = new InterviewService($app->pdo());
+        $id = $service->startForApplication($user, (int) $params['id'], $count, self::now($app));
+
+        return Response::json($service->session($user, $id), 201);
+    }
+
     /** @param array<string, string> $params */
     public static function show(Request $req, array $params, App $app): Response
     {

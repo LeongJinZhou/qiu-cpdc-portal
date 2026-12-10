@@ -5,6 +5,7 @@ import { apiGet, useLoad } from '../api';
 import { STATUS_LABEL, dateLabel } from '../profile/types';
 import { LoadError, SkeletonLines } from '../ui/parts';
 import './analytics.css';
+import { PrintButton, PrintHeader } from './PrintHeader';
 import { ringgit, type PersonView } from './types';
 
 const APP_LABEL: Record<string, string> = {
@@ -20,6 +21,8 @@ export function Person360({ id }: { id: number }) {
   if (!v) return <SkeletonLines lines={6} />;
   return (
     <div className="stack" style={{ gap: 18, marginTop: 18 }}>
+      <PrintHeader title="360 view" />
+      <div className="row no-print"><PrintButton label="Print 360 view" /></div>
       <section className="panel panel-pad an-section" aria-labelledby="p360-ready">
         <h2 id="p360-ready">Career readiness</h2>
         <ul className="checklist">

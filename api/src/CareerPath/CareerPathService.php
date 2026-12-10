@@ -7,6 +7,7 @@ namespace Cpdc\CareerPath;
 use Cpdc\Audit\Audit;
 use Cpdc\Db\Transaction;
 use Cpdc\Http\ApiError;
+use Cpdc\Skills\SkillLinks;
 use PDO;
 
 /**
@@ -14,7 +15,7 @@ use PDO;
  *
  * @phpstan-type User array{id: int, organisation_id: int, ...}
  * @phpstan-type Saved array{programme: string, title: string, summary?: string, skills: list<string>,
- *     steps: list<array{id?: int, title: string, detail?: string}>}
+ *     steps: list<array{id?: int, title: string, detail?: string, skill_area_ids?: list<int>}>}
  */
 final class CareerPathService
 {
@@ -190,12 +191,18 @@ final class CareerPathService
         );
         $steps->execute([$user['id'], $org, ...$ids]);
         $byPath = [];
-        foreach ($steps->fetchAll(PDO::FETCH_ASSOC) as $s) {
+        $stepRows = $steps->fetchAll(PDO::FETCH_ASSOC);
+        // part C: the skill areas each step builds
+        $areas = (new SkillLinks($this->pdo))->forSteps(
+            array_values(array_map(static fn (array $s): int => (int) $s['id'], $stepRows))
+        );
+        foreach ($stepRows as $s) {
             $byPath[(int) $s['path_id']][] = [
                 'id' => (int) $s['id'],
                 'title' => $s['title'],
                 'detail' => $s['detail'],
                 'done' => $s['done_at'] !== null,
+                'skill_areas' => $areas[(int) $s['id']] ?? [],
             ];
         }
         $skills = $this->pdo->prepare('SELECT skill FROM career_skill WHERE user_id = ?');
@@ -235,7 +242,7 @@ final class CareerPathService
      * Steps with an id of this path are updated (ticks stay); new steps are added; the rest are removed.
      *
      * @param User $admin
-     * @param list<array{id?: int, title: string, detail?: string}> $steps
+     * @param list<array{id?: int, title: string, detail?: string, skill_area_ids?: list<int>}> $steps
      */
     private function replaceSteps(array $admin, int $pathId, array $steps): void
     {
@@ -261,6 +268,10 @@ final class CareerPathService
                 $kept[] = $id;
             } else {
                 $insert->execute([$admin['organisation_id'], $pathId, $title, $detail, $i]);
+                $id = (int) $this->pdo->lastInsertId();
+            }
+            if (isset($step['skill_area_ids'])) { // part C: left out = unchanged
+                (new SkillLinks($this->pdo))->setForStep($admin['organisation_id'], $id, $step['skill_area_ids']);
             }
         }
         $gone = array_values(array_diff($known, $kept));

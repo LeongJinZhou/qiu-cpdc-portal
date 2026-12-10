@@ -108,7 +108,11 @@ final class ShowcaseTest extends HttpTestCase
         $own = $this->send('GET', "/api/showcase/$id/image");
         $this->assertSame(200, $own->status);
         $this->assertSame('image/png', $own->headers['Content-Type']);
-        $this->assertSame(base64_decode(self::PNG), $own->body);
+        // Part C: the file is written again, so the bytes differ but the picture is the same size and type.
+        $this->assertSame([1, IMAGETYPE_PNG], array_values(array_intersect_key(
+            (array) getimagesizefromstring($own->body),
+            [0 => 0, 2 => 0]
+        )));
 
         $this->signInAs('student-b');
         $this->assertError($this->send('GET', "/api/showcase/$id/image"), 404, 'NOT_FOUND');
@@ -126,6 +130,60 @@ final class ShowcaseTest extends HttpTestCase
         $removed = $this->json('DELETE', '/api/showcase/mine/image');
         $this->assertNull($this->body($removed)['project']['image_url']);
         $this->assertFileDoesNotExist($this->storage . '/showcase/' . $stored);
+    }
+
+    /** A JPEG of 40x20 pixels with an EXIF block (orientation 6, a GPS-looking tag and a comment) after SOI. */
+    private static function photoWithLocation(): string
+    {
+        $image = imagecreatetruecolor(40, 20);
+        ob_start();
+        imagejpeg($image);
+        $jpeg = (string) ob_get_clean();
+        $tiff = "MM\x00\x2A\x00\x00\x00\x08" . "\x00\x01" . "\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00"
+            . "\x00\x00\x00\x00" . 'GPSLatitude=4.5970N GPSLongitude=101.0901E';
+        $exif = "Exif\0\0" . $tiff;
+        $segment = "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif;
+        $comment = "\xFF\xFE" . pack('n', 2 + strlen('taken at home')) . 'taken at home';
+
+        return substr($jpeg, 0, 2) . $segment . $comment . substr($jpeg, 2);
+    }
+
+    public function testAnUploadedPhotoLosesItsExifAndLocationButIsTurnedUpright(): void
+    {
+        $this->signInAs('student');
+        $id = $this->save()['id'];
+        $photo = self::photoWithLocation();
+        $this->assertStringContainsString('GPSLatitude', $photo);
+        $this->assertSame(6, \Cpdc\Showcase\ImageScrub::jpegOrientation($this->tempFile($photo)));
+
+        $up = $this->upload('/api/showcase/mine/image', $photo);
+        $this->assertSame(200, $up->status, $up->body);
+        $stored = (string) $this->sql("SELECT image_name FROM showcase_project WHERE id = $id")->fetchColumn();
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\.jpg$/', $stored);
+        $bytes = (string) file_get_contents($this->storage . '/showcase/' . $stored);
+        $this->assertStringNotContainsString('GPSLatitude', $bytes);
+        $this->assertStringNotContainsString('taken at home', $bytes);
+        $this->assertStringNotContainsString('Exif', $bytes);
+        $size = getimagesizefromstring($bytes);
+        $this->assertSame([20, 40], [$size[0] ?? 0, $size[1] ?? 0]); // orientation 6 turned the 40x20 picture upright
+        $this->assertSame(1, \Cpdc\Showcase\ImageScrub::jpegOrientation($this->tempFile($bytes)));
+    }
+
+    public function testAPictureThatCannotBeDecodedIsRefused(): void
+    {
+        $this->signInAs('student');
+        $this->save();
+        // A PNG header with no picture data: the type check passes, GD cannot read it.
+        $header = substr((string) base64_decode(self::PNG), 0, 33);
+        $this->assertError($this->upload('/api/showcase/mine/image', $header), 415, 'UNSUPPORTED_IMAGE');
+    }
+
+    private function tempFile(string $bytes): string
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'cpdc-img');
+        file_put_contents($path, $bytes);
+
+        return $path;
     }
 
     public function testOnlyStudentsPublishAndOnlyStaffAndCpdcBrowse(): void

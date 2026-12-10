@@ -83,6 +83,19 @@ export function ringgit(value: number | string | null): string {
   return `RM ${n.toLocaleString('en-MY', { maximumFractionDigits: 2 })}`;
 }
 
+/** The filters in words for the heading of a printed report ("Faculty: X; Students; From 2026-01-01"). */
+export function filterSummary(filters: Record<string, string>): string {
+  const parts: string[] = [];
+  if (filters.faculty) parts.push(`Faculty: ${filters.faculty}`);
+  if (filters.programme) parts.push(`Programme: ${filters.programme}`);
+  if (filters.role === 'student') parts.push('Students only');
+  if (filters.role === 'alumni') parts.push('Alumni only');
+  if (filters.cohort) parts.push(`Graduation year: ${filters.cohort}`);
+  if (filters.from) parts.push(`From ${filters.from}`);
+  if (filters.to) parts.push(`To ${filters.to}`);
+  return parts.length === 0 ? 'All faculties and programmes' : parts.join('; ');
+}
+
 /** The filters as a query string without empty values. */
 export function filterQuery(filters: Record<string, string>, extra: Record<string, string> = {}): string {
   return new URLSearchParams(Object.entries({ ...filters, ...extra }).filter(([, v]) => v !== '')).toString();
