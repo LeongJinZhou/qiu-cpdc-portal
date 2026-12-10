@@ -79,7 +79,18 @@ final class PlacementController
             $settings->int('visit_reminder_days_before')
         );
 
-        return $mine + ['supervision' => $report->forStudent($org, $user['id'])];
+        $end = is_array($mine['placement'] ?? null) ? (string) ($mine['placement']['end_date'] ?? '') : '';
+
+        return $mine + ['supervision' => $report->forStudent($org, $user['id']), 'survey' => [
+            'open' => $end !== '' && $end <= self::today($app, $org),
+            'opens_on' => $end === '' ? null : $end,
+        ]];
+    }
+
+    /** The Malaysia date (the organisation's display time zone). */
+    private static function today(App $app, int $org): string
+    {
+        return Weeks::today($app->now(), $app->settings($org)->string('display_timezone'));
     }
 
     /** @param array<string, string> $params */
@@ -87,9 +98,24 @@ final class PlacementController
     {
         $user = self::student($req, $app);
         $body = (new Validator())->validate(ProfileController::SCHEMAS . 'placement.satisfaction.json', $req->json());
+        $today = self::today($app, $user['organisation_id']);
 
         return Response::json(self::withSupervision($app, $user, (new PlacementService($app->pdo(), $app->now()))
-            ->saveSurvey($user, $body)));
+            ->saveSurvey($user, $body, $today)));
+    }
+
+    /**
+     * Employers of CPDC's list whose name holds what the student typed (name only: no private details).
+     *
+     * @param array<string, string> $params
+     */
+    public static function employers(Request $req, array $params, App $app): Response
+    {
+        $user = self::student($req, $app);
+        $query = (new Validator())->query(ProfileController::SCHEMAS . 'placement.companies.query.json', $req->query);
+
+        return Response::json(['items' => (new EmployerLink($app->pdo()))
+            ->search($user['organisation_id'], trim((string) $query['q']))]);
     }
 
     /**

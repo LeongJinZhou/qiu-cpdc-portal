@@ -42,8 +42,12 @@ final class AnalyticsTest extends HttpTestCase
         $this->assertSame(201, $week->status, $week->body);
         $entry = (int) $this->body($week)['id'];
         $this->assertSame(200, $this->json('POST', "/api/logbook/entries/$entry/submit")->status);
-        $this->json('PUT', '/api/placement/satisfaction', ['recommend_juniors' => true, 'overall_rating' => 4,
-            'offered_job' => true]);
+        // The survey opens on the internship's end date (March): store the answer the way the endpoint would.
+        $this->pdo->prepare(
+            'INSERT INTO internship_satisfaction (organisation_id, internship_id, user_id, recommend_juniors,'
+            . ' overall_rating, offered_job) SELECT organisation_id, id, student_id, 1, 4, 1 FROM internship'
+            . ' WHERE student_id = ?'
+        )->execute([$student]);
         $other = $this->signInAs('student-b');
         $alumna = $this->signInAs('graduate', 'alumni');
         $this->pdo->prepare(

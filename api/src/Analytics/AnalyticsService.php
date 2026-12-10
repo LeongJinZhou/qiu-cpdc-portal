@@ -148,8 +148,13 @@ final class AnalyticsService
             'placed' => count($rows),
             'by_nature' => $this->counts("SELECT COALESCE(i.business_nature, 'Not given') AS label, COUNT(*) AS n$from"
                 . ' GROUP BY 1 ORDER BY n DESC, label', $bind),
-            'top_companies' => $this->counts('SELECT i.company AS label, COUNT(*) AS n' . $from
-                . ' GROUP BY 1 ORDER BY n DESC, label LIMIT ' . self::TOP, $bind),
+            // part B: an employer of the list when linked, else the lowercased trimmed name students typed
+            'top_companies' => $this->counts(
+                'SELECT ' . \Cpdc\Placement\EmployerLink::GROUP_NAME . ' AS label, COUNT(*) AS n FROM internship i'
+                . ' LEFT JOIN employer e ON e.id = i.employer_id' . substr($from, strlen(' FROM internship i'))
+                . ' GROUP BY ' . \Cpdc\Placement\EmployerLink::GROUP_KEY . ' ORDER BY n DESC, label LIMIT ' . self::TOP,
+                $bind
+            ),
             'allowance_average' => $allowances === [] ? null : round(array_sum($allowances) / count($allowances), 2),
             'allowance_median' => self::median($allowances),
             'unpaid' => count(array_filter($allowances, static fn (float $a): bool => $a == 0.0)),

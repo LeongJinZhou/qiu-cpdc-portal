@@ -6,6 +6,7 @@ namespace Cpdc\Placement;
 
 use Cpdc\Db\Transaction;
 use Cpdc\Http\ApiError;
+use Cpdc\Supervision\Internships;
 use Cpdc\Supervision\ReportDutyService;
 use PDO;
 
@@ -21,9 +22,15 @@ final class PlacementService
 {
     private const SURVEY_COLUMNS = 'recommend_juniors, overall_rating, offered_job, feedback, submitted_at, updated_at';
 
+    private const DUPLICATE_KEY = 1062;
+    private const DEADLOCK = 1213;
+
+    private readonly EmployerLink $links;
+
     /** @param int $now unix time (the App clock) */
     public function __construct(private readonly PDO $pdo, private readonly int $now)
     {
+        $this->links = new EmployerLink($pdo);
     }
 
     /**
@@ -95,60 +102,130 @@ final class PlacementService
         $id = $student['id'];
         ReportDutyService::assertNotStudentsOwn($this->pdo, $id, (string) $new['supervisor_email']);
 
-        Transaction::run($this->pdo, function () use ($org, $id, $new, $reason, $remarks, $programme): void {
-            // The programme lives on the career profile (one place for it); it is not part of the placement history.
-            $this->pdo->prepare(
-                'INSERT INTO career_profile (user_id, organisation_id, programme) VALUES (?, ?, ?)'
-                . ' ON DUPLICATE KEY UPDATE programme = VALUES(programme), updated_at = UTC_TIMESTAMP(3)'
-            )->execute([$id, $org, mb_substr($programme, 0, 200)]);
-            $old = $this->placement($org, $id, true);
-            if ($old === null) {
-                $columns = implode(', ', PlacementForm::FIELDS);
-                $marks = implode(', ', array_fill(0, count(PlacementForm::FIELDS), '?'));
-                $this->pdo->prepare(
-                    "INSERT INTO internship (organisation_id, student_id, $columns, placement_submitted_at)"
-                    . " VALUES (?, ?, $marks, ?)"
-                )->execute([$org, $id, ...array_values($new), $this->dbNow()]);
-
-                return;
+        try {
+            Transaction::run($this->pdo, fn () => $this->write($org, $id, $new, $body, $reason, $remarks, $programme));
+        } catch (\PDOException $e) {
+            // Two first saves at once: the other one inserted the row (duplicate key) or both waited on its lock
+            // (deadlock). The student's data is safe in that save; ask them to look again, never a 500.
+            if (in_array($e->errorInfo[1] ?? 0, [self::DUPLICATE_KEY, self::DEADLOCK], true)) {
+                throw new ApiError(
+                    409,
+                    'PLACEMENT_BUSY',
+                    'Your placement was just saved from another window. Reload the page and check it.'
+                );
             }
-            $before = PlacementForm::fromRow($old);
-            $submitted = $old['placement_submitted_at'] !== null;
-            if ($submitted && !in_array($reason, PlacementForm::CHANGE_REASONS, true)) {
-                throw ApiError::validation('change_reason', 'Choose why you are changing your placement.');
-            }
-            if ($submitted && PlacementForm::changed($before, $new) === []) {
-                return; // nothing changed: no history row
-            }
-            $set = implode(', ', array_map(static fn (string $f): string => "$f = ?", PlacementForm::FIELDS));
-            $this->pdo->prepare(
-                "UPDATE internship SET $set, placement_submitted_at = COALESCE(placement_submitted_at, ?),"
-                . ' updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND student_id = ?'
-            )->execute([...array_values($new), $this->dbNow(), $old['id'], $id]);
-            if ($submitted) {
-                $this->pdo->prepare(
-                    'INSERT INTO internship_change_log (organisation_id, internship_id, user_id, change_reason,'
-                    . ' remarks, old_snapshot, new_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-                )->execute([$org, $old['id'], $id, $reason, $remarks === '' ? null : mb_substr($remarks, 0, 1000),
-                    json_encode($before, JSON_THROW_ON_ERROR), json_encode($new, JSON_THROW_ON_ERROR),
-                    $this->dbNow()]);
-            }
-            if ($before['supervisor_email'] !== $new['supervisor_email']) {
-                ReportDutyService::supervisorChanged($this->pdo, (int) $old['id'], $this->now);
-            }
-        });
+            throw $e;
+        }
 
         return $this->mine($org, $id);
     }
 
     /**
-     * Saves (or changes) the satisfaction survey of the student's own internship.
+     * The writes of save(), in the caller's transaction.
+     *
+     * @param array<string, string|int|null> $new
+     * @param array<string, mixed> $body
+     */
+    private function write(
+        int $org,
+        int $id,
+        array $new,
+        array $body,
+        mixed $reason,
+        string $remarks,
+        string $programme
+    ): void {
+        // The programme lives on the career profile (one place for it); it is not part of the placement history.
+        $this->pdo->prepare(
+            'INSERT INTO career_profile (user_id, organisation_id, programme) VALUES (?, ?, ?)'
+            . ' ON DUPLICATE KEY UPDATE programme = VALUES(programme), updated_at = UTC_TIMESTAMP(3)'
+        )->execute([$id, $org, mb_substr($programme, 0, 200)]);
+        $old = $this->placement($org, $id, true);
+        $employer = $this->employer($org, $body, $new, $old);
+        $employerId = $employer['id'] ?? null;
+        if ($employer !== null) {
+            $new['company'] = $employer['name']; // the list's spelling
+        }
+        if ($old === null) {
+            $columns = implode(', ', PlacementForm::FIELDS);
+            $marks = implode(', ', array_fill(0, count(PlacementForm::FIELDS), '?'));
+            $this->pdo->prepare(
+                "INSERT INTO internship (organisation_id, student_id, employer_id, $columns, placement_submitted_at)"
+                . " VALUES (?, ?, ?, $marks, ?)"
+            )->execute([$org, $id, $employerId, ...array_values($new), $this->dbNow()]);
+
+            return;
+        }
+        $before = PlacementForm::fromRow($old);
+        $submitted = $old['placement_submitted_at'] !== null;
+        if ($submitted && !in_array($reason, PlacementForm::CHANGE_REASONS, true)) {
+            throw ApiError::validation('change_reason', 'Choose why you are changing your placement.');
+        }
+        if ($submitted && PlacementForm::changed($before, $new) === []) {
+            if ($old['employer_id'] !== $employerId) { // only the link changed: it is not part of the history
+                $this->pdo->prepare(
+                    'UPDATE internship SET employer_id = ?, updated_at = UTC_TIMESTAMP(3)'
+                    . ' WHERE id = ? AND student_id = ?'
+                )->execute([$employerId, $old['id'], $id]);
+            }
+
+            return; // nothing else changed: no history row
+        }
+        $set = implode(', ', array_map(static fn (string $f): string => "$f = ?", PlacementForm::FIELDS));
+        $this->pdo->prepare(
+            "UPDATE internship SET $set, employer_id = ?,"
+            . ' placement_submitted_at = COALESCE(placement_submitted_at, ?),'
+            . ' updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND student_id = ?'
+        )->execute([...array_values($new), $employerId, $this->dbNow(), $old['id'], $id]);
+        if ($submitted) {
+            $this->pdo->prepare(
+                'INSERT INTO internship_change_log (organisation_id, internship_id, user_id, change_reason,'
+                . ' remarks, old_snapshot, new_snapshot, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$org, $old['id'], $id, $reason, $remarks === '' ? null : mb_substr($remarks, 0, 1000),
+                json_encode($before, JSON_THROW_ON_ERROR), json_encode($new, JSON_THROW_ON_ERROR),
+                $this->dbNow()]);
+        }
+        if ($before['supervisor_email'] !== $new['supervisor_email']) {
+            ReportDutyService::supervisorChanged($this->pdo, (int) $old['id'], $this->now);
+        }
+    }
+
+    /**
+     * The employer this save links the placement to, or null for typed text. The body's employer_id wins (null
+     * unlinks); without it the old link stays while the company name is the same, so a client that does not know
+     * about links never loses one.
+     *
+     * @param array<string, mixed> $body
+     * @param array<string, string|int|null> $new
+     * @param array<string, mixed>|null $old
+     * @return array{id: int, name: string}|null
+     */
+    private function employer(int $org, array $body, array $new, ?array $old): ?array
+    {
+        $asked = $body['employer_id'] ?? null;
+        if (is_int($asked)) {
+            return $this->links->pick($org, $asked);
+        }
+        if ($old === null || array_key_exists('employer_id', $body) || !is_int($old['employer_id'])) {
+            return null;
+        }
+        if (mb_strtolower(trim((string) $old['company'])) !== mb_strtolower((string) $new['company'])) {
+            return null;
+        }
+
+        return ['id' => $old['employer_id'], 'name' => (string) $new['company']];
+    }
+
+    /**
+     * Saves (or changes) the satisfaction survey of the student's own internship. It opens on the internship's end
+     * date: before that, a 409 SURVEY_NOT_OPEN (the answer would describe an internship that is not over).
      *
      * @param Student $student
      * @param array<string, mixed> $body validated placement.satisfaction.json
+     * @param string $today the Malaysia date (Weeks::today)
      * @return array<string, mixed> as mine()
      */
-    public function saveSurvey(array $student, array $body): array
+    public function saveSurvey(array $student, array $body, string $today): array
     {
         $rating = $body['overall_rating'] ?? null;
         if (!is_int($rating) || $rating < 1 || $rating > 5) {
@@ -163,9 +240,17 @@ final class PlacementService
         ];
         $org = $student['organisation_id'];
         $id = $student['id'];
-        Transaction::run($this->pdo, function () use ($org, $id, $values): void {
+        Transaction::run($this->pdo, function () use ($org, $id, $values, $today): void {
             $placement = $this->placement($org, $id, true)
                 ?? throw new ApiError(409, 'NO_INTERNSHIP', 'Add your internship first.');
+            if ((string) $placement['end_date'] > $today) {
+                throw new ApiError(
+                    409,
+                    'SURVEY_NOT_OPEN',
+                    'The survey opens on ' . Internships::dateText((string) $placement['end_date'])
+                    . ', the last day of your internship.'
+                );
+            }
             $this->pdo->prepare(
                 'INSERT INTO internship_satisfaction (organisation_id, internship_id, user_id, recommend_juniors,'
                 . ' overall_rating, offered_job, feedback, submitted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -210,7 +295,7 @@ final class PlacementService
     private function placement(int $org, int $studentId, bool $lock = false): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, ' . implode(', ', PlacementForm::FIELDS) . ', placement_submitted_at, updated_at'
+            'SELECT id, employer_id, ' . implode(', ', PlacementForm::FIELDS) . ', placement_submitted_at, updated_at'
             . ' FROM internship WHERE student_id = ? AND organisation_id = ?' . ($lock ? ' FOR UPDATE' : '')
         );
         $stmt->execute([$studentId, $org]);
@@ -220,6 +305,7 @@ final class PlacementService
         }
 
         return array_merge(['id' => (int) $row['id']], PlacementForm::fromRow($row), [
+            'employer_id' => $row['employer_id'] === null ? null : (int) $row['employer_id'],
             'has_hr_contact' => (bool) $row['has_hr_contact'],
             'placement_submitted_at' => $row['placement_submitted_at'],
             'updated_at' => $row['updated_at'],

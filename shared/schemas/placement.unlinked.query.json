@@ -1,0 +1,8 @@
+{
+  "$comment": "GET /api/placements/unlinked and GET /api/placements/employers (CPDC, placement.manage): an optional search text.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "q": { "type": "string", "maxLength": 100 }
+  }
+}
