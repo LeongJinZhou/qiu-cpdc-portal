@@ -204,7 +204,10 @@ final class PlacementService
     {
         $asked = $body['employer_id'] ?? null;
         if (is_int($asked)) {
-            return $this->links->pick($org, $asked);
+            // The link it already has stays even if CPDC closed that employer since; a new one must be active.
+            return $old !== null && $old['employer_id'] === $asked
+                ? ['id' => $asked, 'name' => (string) $new['company']]
+                : $this->links->pick($org, $asked);
         }
         if ($old === null || array_key_exists('employer_id', $body) || !is_int($old['employer_id'])) {
             return null;

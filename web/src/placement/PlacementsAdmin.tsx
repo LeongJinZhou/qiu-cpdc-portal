@@ -1,19 +1,21 @@
 // CPDC: every placement with filters, one placement's change history, and the Industry Visit export.
-import { Briefcase, History, X } from 'lucide-react';
+import { Briefcase, History, Link2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { apiGet, useLoad, type Paged } from '../api';
 import { Pager } from '../admin/Pager';
 import { dayLabel } from '../logbook/types';
 import { Empty, LoadError, PersonName, SkeletonLines } from '../ui/parts';
+import { LinkEmployer } from './LinkEmployer';
 import { ChangeList } from './PlacementPanels';
 import { NO_FILTERS, PlacementFilters, toQuery, type Filters } from './PlacementFilters';
 import { allowanceLabel, batchLabel, RATING_LABEL, type ChangeHistory, type PlacementRow } from './types';
 import './placement.css';
 
-export function PlacementsAdmin() {
+export function PlacementsAdmin({ csrf }: { csrf: string }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [history, setHistory] = useState<number | null>(null);
+  const [linking, setLinking] = useState(false);
   const query = { ...toQuery(filters), page, per_page: 25 };
   const list = useLoad(`placements:${JSON.stringify(query)}`, () => apiGet<Paged<PlacementRow>>('/api/placements', query), 'placements');
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
@@ -30,6 +32,16 @@ export function PlacementsAdmin() {
           }}
           exports={[{ label: 'Industry Visit CSV', path: '/api/placements/export/visits' }]}
         />
+        <div className="row">
+          <button type="button" className="btn btn-small" aria-expanded={linking} aria-controls="pl-link-panel" onClick={() => setLinking((v) => !v)}>
+            <Link2 size={15} aria-hidden="true" /> Link to employer
+          </button>
+        </div>
+        {linking && (
+          <div id="pl-link-panel" className="pl-link-panel">
+            <LinkEmployer csrf={csrf} onLinked={list.reload} />
+          </div>
+        )}
         {list.error && <LoadError error={list.error} onRetry={list.reload} />}
         {list.loading && !list.data && <SkeletonLines lines={5} />}
         {list.data && list.data.items.length === 0 && (
@@ -47,6 +59,11 @@ export function PlacementsAdmin() {
                 </div>
                 <div className="pl-row-where small">
                   <strong>{r.company}</strong>
+                  {r.employer_name && (
+                    <span className="pl-linked small">
+                      <Link2 size={13} aria-hidden="true" /> {r.employer_name}
+                    </span>
+                  )}
                   <span className="muted">{[r.business_nature, r.company_state, r.company_country].filter(Boolean).join(' · ') || 'Placement form not sent yet'}</span>
                   <span className="muted num">
                     {dayLabel(r.start_date)} to {dayLabel(r.end_date)}

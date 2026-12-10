@@ -3,7 +3,8 @@ import { ArrowRight, History } from 'lucide-react';
 import { apiGet, useLoad } from '../api';
 import type { Me } from '../auth';
 import { dateLabel } from '../profile/types';
-import { LoadError, SkeletonLines } from '../ui/parts';
+import { dayLabel } from '../logbook/types';
+import { LoadError, Notice, SkeletonLines } from '../ui/parts';
 import { StudentSupervision } from '../supervision/StudentSupervision';
 import { PlacementForm } from './PlacementForm';
 import { SatisfactionForm } from './SatisfactionForm';
@@ -58,13 +59,20 @@ export function PlacementPanel({
 
 export function SurveyPanel({ me, mine, onSaved }: { me: Me; mine: MyPlacement; onSaved: (mine: MyPlacement) => void }) {
   const company = mine.placement?.company ?? 'this organisation';
+  const closed = mine.survey !== undefined && !mine.survey.open;
   return (
     <section className="panel panel-pad stack" aria-labelledby="sv-h">
       <div>
         <h2 id="sv-h">Internship satisfaction survey</h2>
         <p className="small muted">For CPDC and future interns. Answer at the end of your internship at {company}.</p>
       </div>
-      <SatisfactionForm company={company} saved={mine.satisfaction} csrf={me.csrf_token} onSaved={onSaved} />
+      {closed && mine.survey?.opens_on ? (
+        <Notice tone="info">
+          The survey opens on {dayLabel(mine.survey.opens_on)}, the last day of your internship. Come back then to tell CPDC how it went.
+        </Notice>
+      ) : (
+        <SatisfactionForm company={company} saved={mine.satisfaction} csrf={me.csrf_token} onSaved={onSaved} />
+      )}
     </section>
   );
 }

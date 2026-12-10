@@ -38,6 +38,8 @@ export interface Placement extends Partial<PlacementFields> {
   end_date: string;
   has_hr_contact: boolean;
   placement_submitted_at: string | null;
+  /** The employer of CPDC's list this company is linked to; null = the company is typed text. */
+  employer_id?: number | null;
 }
 
 export interface Satisfaction {
@@ -66,6 +68,22 @@ export interface MyPlacement {
   changes: Change[];
   business_natures: string[];
   supervision?: MySupervision | null;
+  /** The survey opens on the internship's end date (the server decides, on the Malaysia date). */
+  survey?: { open: boolean; opens_on: string | null };
+}
+
+/** An employer of CPDC's list, offered on the placement form and in CPDC's Link to employer picker. */
+export interface EmployerChoice {
+  id: number;
+  name: string;
+  industry: string | null;
+  location: string | null;
+}
+
+/** Company names students typed, not yet linked to an employer; one row per lowercased trimmed name. */
+export interface UnlinkedCompany {
+  company: string;
+  internships: number;
 }
 
 /** A company earlier interns sent, to fill in the address in one tap (GET /api/placement/companies). */
@@ -89,6 +107,8 @@ export interface PlacementRow {
   faculty: string | null;
   linkedin_url: string | null;
   company: string;
+  /** The linked employer's name; null while the company is only typed text. */
+  employer_name: string | null;
   business_nature: string | null;
   company_state: string | null;
   company_country: string | null;
