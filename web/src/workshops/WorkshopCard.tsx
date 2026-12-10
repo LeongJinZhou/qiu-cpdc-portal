@@ -2,6 +2,7 @@
 import { CalendarClock, Check, MapPin, Users, Video } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { apiWrite } from '../api';
+import { SkillAreaTags } from '../skills/SkillAreaPicker';
 import { Notice, Spinner, errorText } from '../ui/parts';
 import { AUDIENCE_LABEL, dateParts, dayLabel, timeLabel, type Workshop } from './types';
 
@@ -96,6 +97,7 @@ export function WorkshopCard({
           </li>
         </ul>
         {w.description && <p className="ws-desc">{w.description}</p>}
+        <SkillAreaTags areas={w.skill_areas} />
         <div className="ws-seats">
           <div className="ws-meter" role="img" aria-label={`${taken} of ${w.capacity} seats taken`}>
             <span style={{ width: `${(taken / w.capacity) * 100}%` }} />

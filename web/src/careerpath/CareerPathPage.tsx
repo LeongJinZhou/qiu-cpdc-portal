@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { apiGet, apiWrite, useLoad } from '../api';
 import { can, type Me } from '../auth';
 import { PageHead } from '../shell/Shell';
+import { SkillAreaTags } from '../skills/SkillAreaPicker';
 import { Empty, LoadError, Notice, SkeletonLines, errorText } from '../ui/parts';
 import { PathEditor } from './PathEditor';
 import type { CareerPath, Overview } from './types';
@@ -167,6 +168,7 @@ function PathCard({ path, manager, onTick, onEdit }: { path: CareerPath; manager
                   {step.detail && <span className="small muted cp-step-detail">{step.detail}</span>}
                 </span>
               </label>
+              <SkillAreaTags areas={step.skill_areas} />
             </li>
           ))}
         </ol>

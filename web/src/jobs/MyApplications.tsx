@@ -1,12 +1,14 @@
 // The signed-in person's own applications and their status.
 import { Download, Inbox } from 'lucide-react';
 import { apiGet, useLoad } from '../api';
-import type { Me } from '../auth';
+import { can, type Me } from '../auth';
+import { PractiseButton } from '../interview/PractiseButton';
 import { Empty, LoadError, SkeletonLines } from '../ui/parts';
 import { dateLabel } from '../profile/types';
 import { APPLICATION_LABEL, TYPE_LABEL, applicationTone, dayLabel, type MyApplication } from './types';
 
-export function MyApplications({ me, onOpen }: { me: Me; onOpen: (jobId: number) => void }) {
+export function MyApplications({ me, onOpen, go }: { me: Me; onOpen: (jobId: number) => void; go: (to: string) => void }) {
+  const canPractise = can(me, 'interview.practice'); // part C
   const list = useLoad(`my-applications:${me.user.id}`, () => apiGet<{ items: MyApplication[] }>('/api/applications/mine'));
 
   return (
@@ -26,6 +28,7 @@ export function MyApplications({ me, onOpen }: { me: Me; onOpen: (jobId: number)
                 <th>Applied</th>
                 <th>Closes</th>
                 <th><span className="visually-hidden">CV</span></th>
+                {canPractise && <th><span className="visually-hidden">Interview practice</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -48,6 +51,11 @@ export function MyApplications({ me, onOpen }: { me: Me; onOpen: (jobId: number)
                       </a>
                     )}
                   </td>
+                  {canPractise && (
+                    <td>
+                      <PractiseButton applicationId={a.id} jobTitle={a.title} csrf={me.csrf_token} go={go} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

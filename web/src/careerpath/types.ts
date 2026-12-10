@@ -5,6 +5,7 @@ export interface PathStep {
   title: string;
   detail: string | null;
   done: boolean;
+  skill_areas: { id: number; name: string }[];
 }
 
 export interface CareerPath {
@@ -31,7 +32,7 @@ export interface PathDraft {
   title: string;
   summary: string;
   skills: string[];
-  steps: { id?: number; title: string; detail: string }[];
+  steps: { id?: number; title: string; detail: string; skill_area_ids: number[]; skill_areas: { id: number; name: string }[] }[];
 }
 
 export function draftOf(path: CareerPath | null, programme: string): PathDraft {
@@ -41,9 +42,9 @@ export function draftOf(path: CareerPath | null, programme: string): PathDraft {
         title: path.title,
         summary: path.summary ?? '',
         skills: path.skills.map((s) => s.name),
-        steps: path.steps.map((s) => ({ id: s.id, title: s.title, detail: s.detail ?? '' })),
+        steps: path.steps.map((s) => ({ id: s.id, title: s.title, detail: s.detail ?? '', skill_area_ids: s.skill_areas.map((a) => a.id), skill_areas: s.skill_areas })),
       }
-    : { programme, title: '', summary: '', skills: [], steps: [{ title: '', detail: '' }] };
+    : { programme, title: '', summary: '', skills: [], steps: [{ title: '', detail: '', skill_area_ids: [], skill_areas: [] }] };
 }
 
 /** The first problem the server would refuse, in plain words, or null. */

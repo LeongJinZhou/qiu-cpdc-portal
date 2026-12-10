@@ -3,7 +3,8 @@ import { ArrowLeft, Building2, CheckCircle2, ExternalLink, Gauge, MapPin, Send }
 import { useState, type FormEvent, type MouseEvent } from 'react';
 import { JobFacts } from './JobFacts';
 import { apiGet, apiPostForm, apiWrite, useLoad } from '../api';
-import type { Me } from '../auth';
+import { can, type Me } from '../auth';
+import { PractiseButton } from '../interview/PractiseButton';
 import { LevelPips } from '../skills/LevelPips';
 import { LoadError, Notice, SkeletonLines, Spinner, errorText } from '../ui/parts';
 import { Closing } from './Closing';
@@ -17,12 +18,14 @@ export function JobView({
   onBack,
   onApplied,
   onCompare,
+  go,
 }: {
   id: number;
   me: Me;
   onBack: () => void;
   onApplied: () => void;
   onCompare?: () => void;
+  go: (to: string) => void;
 }) {
   const load = useLoad(`job:${id}`, () => apiGet<JobDetail>(`/api/jobs/${id}`));
   const [fresh, setFresh] = useState<JobDetail | null>(null);
@@ -60,7 +63,7 @@ export function JobView({
       <JobFacts job={job} />
 
       {job.my_application ? (
-        <ApplicationState job={job} csrf={me.csrf_token} onChanged={(next) => { setFresh(next); onApplied(); }} />
+        <ApplicationState job={job} csrf={me.csrf_token} go={can(me, 'interview.practice') ? go : null} onChanged={(next) => { setFresh(next); onApplied(); }} />
       ) : job.open ? (
         <ApplyForm job={job} csrf={me.csrf_token} onDone={(next) => { setFresh(next); onApplied(); }} />
       ) : (
@@ -169,7 +172,7 @@ function ApplyForm({ job, csrf, onDone }: { job: JobDetail; csrf: string; onDone
   );
 }
 
-function ApplicationState({ job, csrf, onChanged }: { job: JobDetail; csrf: string; onChanged: (job: JobDetail) => void }) {
+function ApplicationState({ job, csrf, go, onChanged }: { job: JobDetail; csrf: string; go: ((to: string) => void) | null; onChanged: (job: JobDetail) => void }) {
   const application = job.my_application;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +206,7 @@ function ApplicationState({ job, csrf, onChanged }: { job: JobDetail; csrf: stri
           {application.cv_name ? ` with ${application.cv_name}` : ', no CV attached'}. CPDC updates the status here.
         </p>
         {error && <Notice tone="error">{error}</Notice>}
+        {go && <div><PractiseButton applicationId={application.id} jobTitle={job.title} csrf={csrf} go={go} /></div>}
         {canWithdraw && !confirming && (
           <div><button type="button" className="btn btn-small" onClick={() => setConfirming(true)}>Withdraw application</button></div>
         )}

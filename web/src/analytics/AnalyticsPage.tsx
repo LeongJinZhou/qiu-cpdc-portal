@@ -10,7 +10,8 @@ import { Empty, LoadError, SkeletonLines } from '../ui/parts';
 import '../admin/admin.css';
 import { Bars, Kpi, RateCell } from './Bars';
 import './analytics.css';
-import { filterQuery, percent, ringgit, type Overview } from './types';
+import { PrintButton, PrintHeader } from './PrintHeader';
+import { filterQuery, filterSummary, percent, ringgit, type Overview } from './types';
 
 type Filters = { faculty: string; programme: string; role: string; cohort: string; from: string; to: string };
 const NO_FILTERS: Filters = { faculty: '', programme: '', role: 'all', cohort: '', from: '', to: '' };
@@ -32,12 +33,13 @@ export function AnalyticsPage({ me, go }: { me: Me; go: (to: string) => void }) 
 
   return (
     <>
-      <PageHead title="Analytics">
+      <PrintHeader title="Career readiness management report" detail={filterSummary(filters)} />
+      <PageHead title="Analytics" actions={<PrintButton label="Print management report" />}>
         Career readiness, internships, jobs and alumni outcomes across QIU, counted on the server from what students,
         alumni and CPDC record here.
       </PageHead>
 
-      <form className="panel panel-pad toolbar" onSubmit={apply} style={{ marginBottom: 20 }} aria-label="Filters">
+      <form className="panel panel-pad toolbar no-print" onSubmit={apply} style={{ marginBottom: 20 }} aria-label="Filters">
         <Select id="an-fac" label="Faculty" value={draft.faculty} onChange={set('faculty')} options={data?.options.faculties ?? []} />
         <Select id="an-prog" label="Programme" value={draft.programme} onChange={set('programme')} options={data?.options.programmes ?? []} />
         <div className="field">
@@ -297,7 +299,7 @@ function Alumni({ data, go }: { data: Overview; go: (to: string) => void }) {
       <h3>Alumni without LinkedIn (<span className="num">{a.without_linkedin}</span>)</h3>
       <p className="small muted">They cannot sign in once their QIU account closes.</p>
       {a.without_linkedin_list.length === 0 ? <p className="small muted">None.</p> : (
-        <ul className="home-list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <ul className="home-list no-print" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {a.without_linkedin_list.map((p) => (
             <li key={p.id} style={{ padding: '6px 0' }}>
               <a href={`/people/${p.id}`} onClick={(e) => { e.preventDefault(); go(`/people/${p.id}`); }}>{p.display_name}</a>
@@ -316,7 +318,7 @@ function Downloads({ me, data, filters }: { me: Me; data: Overview; filters: Fil
     <a className="btn" href={href} download><Download size={16} aria-hidden="true" /> {label}</a>
   );
   return (
-    <section className="panel panel-pad an-section an-wide" aria-labelledby="an-dl">
+    <section className="panel panel-pad an-section an-wide no-print" aria-labelledby="an-dl">
       <h2 id="an-dl">Downloads</h2>
       <p className="small muted" style={{ marginBottom: 12 }}>
         CSV in Malaysia time, with the filters above where the report has them. Every download is recorded in the audit log.
@@ -324,6 +326,7 @@ function Downloads({ me, data, filters }: { me: Me; data: Overview; filters: Fil
       <div className="an-downloads">
         {can(me, 'analytics.export') && link(`/api/analytics/export?${filterQuery(filters, { report: 'readiness' })}`, 'Student readiness')}
         {can(me, 'analytics.export') && link(`/api/analytics/export?${filterQuery(filters, { report: 'outcomes' })}`, 'Alumni outcomes')}
+        {can(me, 'analytics.export') && link(`/api/analytics/export?${filterQuery(filters, { report: 'jobs' })}`, 'Jobs funnel')}
         {can(me, 'placement.manage') && link(`/api/placements/export/visits?${placement}`, 'Internship and industry visit')}
         {can(me, 'placement.manage') && link(`/api/placements/export/satisfaction?${placement}`, 'Industry satisfaction')}
         {can(me, 'survey.manage') && data.growth.survey && link(`/api/surveys/manage/${data.growth.survey.cycle_id}/export`, 'Yearly survey')}

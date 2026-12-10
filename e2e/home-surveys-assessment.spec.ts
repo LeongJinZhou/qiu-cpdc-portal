@@ -67,7 +67,7 @@ for (const screen of SCREENS) {
       // Self-assessment: nine ratings, two commitments, then the printable report.
       await openMenu(page, 'Assessments');
       const card = page.getByRole('article').filter({ hasText: 'Student Characteristics Self-Assessment' });
-      await card.getByRole('link', { name: /^(Start|Take again)$/ }).click();
+      await card.getByRole('link', { name: /^(Start|Take again)/ }).click(); // the name carries the assessment's title
       const rows = page.locator('fieldset.as-likert-row');
       await expect(rows).toHaveCount(9);
       for (let i = 0; i < 9; i++) await rows.nth(i).getByRole('radio', { name: '4 Good' }).check();
@@ -127,7 +127,7 @@ for (const screen of SCREENS) {
       // CPDC sees the response rate.
       await signIn(page, 'superadmin');
       await openMenu(page, 'Survey results');
-      await page.getByRole('button', { name: round }).click();
+      await page.getByRole('button', { name: round, exact: true }).click(); // exact: Close and Open buttons carry the title too
       await expect(page.getByRole('heading', { name: round })).toBeVisible();
       await expect(page.getByText('response rate', { exact: true })).toBeVisible();
       await expect(page.locator('.sv-rate').first()).toContainText('Faculty of Other Studies');

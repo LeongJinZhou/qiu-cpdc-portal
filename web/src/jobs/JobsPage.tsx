@@ -51,7 +51,7 @@ export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
         <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>My applications</button>
       </div>
 
-      {tab === 'mine' && <MyApplications me={me} onOpen={open} />}
+      {tab === 'mine' && <MyApplications me={me} onOpen={open} go={go} />}
 
       {tab === 'open' && (
         <div className="split" data-detail={selected !== null}>
@@ -124,6 +124,7 @@ export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
                 onBack={() => select(null)}
                 onApplied={list.reload}
                 onCompare={can(me, 'skills.own') ? () => go(`/skills?job=${selected}`) : undefined}
+                go={go}
               />
             )}
           </div>

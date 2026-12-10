@@ -18,6 +18,7 @@ export interface Workshop {
   capacity: number;
   audience: Audience[];
   status: 'published' | 'cancelled';
+  skill_areas: { id: number; name: string }[];
   going_count: number;
   waitlist_count: number;
   spots_left: number;
@@ -56,6 +57,7 @@ export interface WorkshopDraft {
   online_url: string;
   capacity: number;
   audience: Audience[];
+  skill_area_ids: number[];
 }
 
 const ZONE = 'Asia/Kuala_Lumpur';

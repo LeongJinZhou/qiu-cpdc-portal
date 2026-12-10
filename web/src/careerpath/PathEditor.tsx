@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { apiWrite } from '../api';
+import { SkillAreaPicker } from '../skills/SkillAreaPicker';
 import { Notice, Spinner, errorText } from '../ui/parts';
 import { draftOf, pathProblem, type CareerPath, type Overview, type PathDraft } from './types';
 
@@ -74,7 +75,7 @@ export function PathEditor({
       title: draft.title.trim(),
       summary: draft.summary.trim(),
       skills: draft.skills,
-      steps: draft.steps.map((s) => (s.id ? { id: s.id, title: s.title.trim(), detail: s.detail.trim() } : { title: s.title.trim(), detail: s.detail.trim() })),
+      steps: draft.steps.map((s) => ({ ...(s.id ? { id: s.id } : {}), title: s.title.trim(), detail: s.detail.trim(), skill_area_ids: s.skill_area_ids })),
     };
     void run(() => apiWrite<Overview>(path ? 'PUT' : 'POST', path ? `/api/career-paths/${path.id}` : '/api/career-paths', body, csrf));
   }
@@ -133,6 +134,7 @@ export function PathEditor({
                 <label htmlFor={`cp-sd-${i}`}>How (optional)</label>
                 <input id={`cp-sd-${i}`} className="input" maxLength={1000} value={step.detail} onChange={(e) => setStep(i, { detail: e.target.value })} />
               </div>
+              <SkillAreaPicker idPrefix={`cp-sk-${i}`} legend={`Skills step ${i + 1} builds`} selected={step.skill_area_ids} current={step.skill_areas} onChange={(ids) => setStep(i, { skill_area_ids: ids })} />
             </div>
             <div className="cp-step-tools">
               <button type="button" className="btn btn-quiet btn-small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move step ${i + 1} up`}><ArrowUp size={15} aria-hidden="true" /></button>
@@ -142,7 +144,7 @@ export function PathEditor({
           </div>
         ))}
         {draft.steps.length < 30 && (
-          <button type="button" className="btn btn-small cp-add" onClick={() => change({ ...draft, steps: [...draft.steps, { title: '', detail: '' }] })}>
+          <button type="button" className="btn btn-small cp-add" onClick={() => change({ ...draft, steps: [...draft.steps, { title: '', detail: '', skill_area_ids: [], skill_areas: [] }] })}>
             <Plus size={15} aria-hidden="true" /> Add step
           </button>
         )}

@@ -93,12 +93,12 @@ export function SurveyManage({ me }: { me: Me }) {
                     <td>
                       <div className="row sv-actions">
                         {c.status !== 'open' && (
-                          <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => setStatus(c, 'open')}>
+                          <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => setStatus(c, 'open')} aria-label={`${c.status === 'draft' ? 'Open' : 'Reopen'}: ${c.title}`}>
                             {busy === c.id && <Spinner />} {c.status === 'draft' ? 'Open' : 'Reopen'}
                           </button>
                         )}
                         {c.status === 'open' && (
-                          <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => setStatus(c, 'closed')}>
+                          <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => setStatus(c, 'closed')} aria-label={`Close: ${c.title}`}>
                             {busy === c.id && <Spinner />} Close
                           </button>
                         )}

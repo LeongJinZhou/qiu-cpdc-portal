@@ -1,7 +1,7 @@
 // Students: the yearly University and Programme Survey. One section per step, drafts saved on the server (on every
 // step change and by hand), missing items marked before submit, and a receipt once it is sent.
 import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, Save } from 'lucide-react';
-import { useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { apiGet, apiWrite, useLoad } from '../api';
 import type { Me } from '../auth';
 import { dayLabel as dateLabel } from '../workshops/types'; // the API sends ISO times with Z here
@@ -122,6 +122,13 @@ function Wizard({ view, form, csrf, go }: { view: ResponseView; form: SurveyForm
   const [showMissing, setShowMissing] = useState(false);
   const [done, setDone] = useState<SurveyResponse | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  // After a step change, focus moves to the new step's heading, so a screen reader starts reading the new step.
+  const focusHeading = useRef(false);
+  useEffect(() => {
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    top.current?.querySelector<HTMLElement>('[data-step-heading]')?.focus({ preventScroll: true });
+  }, [step]);
   const steps = form.sections.length + 2; // about you, the sections, check and send
   const total = itemKeys(form).length;
   const answered = itemKeys(form).filter((k) => draft.answers[k] !== undefined).length;
@@ -150,6 +157,7 @@ function Wizard({ view, form, csrf, go }: { view: ResponseView; form: SurveyForm
   }
   const goTo = async (next: number) => {
     if (dirty && !(await saveDraft())) return;
+    focusHeading.current = next !== step;
     setStep(next);
     top.current?.scrollIntoView({ block: 'start' });
   };
@@ -159,6 +167,7 @@ function Wizard({ view, form, csrf, go }: { view: ResponseView; form: SurveyForm
       setShowMissing(true);
       setProblem(stop.text);
       if (dirty) await saveDraft();
+      focusHeading.current = stop.step !== step;
       setStep(stop.step);
       top.current?.scrollIntoView({ block: 'start' });
       return;
@@ -218,7 +227,7 @@ function Wizard({ view, form, csrf, go }: { view: ResponseView; form: SurveyForm
 
       {step === 0 && (
         <section className="panel panel-pad stack" aria-labelledby="sv-about-h">
-          <h2 id="sv-about-h">About you</h2>
+          <h2 id="sv-about-h" tabIndex={-1} data-step-heading>About you</h2>
           <div className="sv-about">
             <div className="field">
               <span className="label">Faculty</span>
@@ -248,7 +257,7 @@ function Wizard({ view, form, csrf, go }: { view: ResponseView; form: SurveyForm
 
       {step === steps - 1 && (
         <section className="panel panel-pad stack" aria-labelledby="sv-check-h">
-          <h2 id="sv-check-h">Check and send</h2>
+          <h2 id="sv-check-h" tabIndex={-1} data-step-heading>Check and send</h2>
           <ul className="sv-check">
             {form.sections.map((s, i) => {
               const left = missingIn(s, draft.answers).length;
@@ -314,7 +323,7 @@ function SectionStep({
   return (
     <section className="panel panel-pad stack" aria-labelledby={`sv-${section.key}-h`}>
       <div>
-        <h2 id={`sv-${section.key}-h`}>{section.title}</h2>
+        <h2 id={`sv-${section.key}-h`} tabIndex={-1} data-step-heading>{section.title}</h2>
         <p className="small muted">{section.intro}</p>
       </div>
       <div className="sv-items">

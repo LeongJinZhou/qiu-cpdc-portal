@@ -142,6 +142,172 @@
   color: var(--warn);
 }
 
+/* Part C: the skill areas a workshop or career-path step builds. */
+.sk-picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.sk-picker legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+
+.sk-chips,
+.sk-tags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sk-chip {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.sk-chip input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.sk-chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 0.85rem;
+  transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.sk-chip:hover span {
+  border-color: var(--faint);
+}
+
+.sk-chip input:checked + span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.sk-chip input:focus-visible + span {
+  box-shadow: var(--focus);
+}
+
+.sk-tags li {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: var(--info-tint);
+  color: var(--muted);
+}
+
+/* The student's Skills page: what builds each area. */
+.sk-build-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.sk-build-list > li {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sk-build-list > li:first-child {
+  border-top: 0;
+}
+
+.sk-build-group {
+  display: grid;
+  gap: 2px;
+}
+
+.sk-build-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sk-build-group li {
+  font-size: 0.9rem;
+}
+
+.sk-build-group .done {
+  color: var(--ok);
+}
+
+/* CPDC's skill-area screen. */
+.sk-manage {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  align-items: start;
+}
+
+.sk-area-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.sk-area-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  transition: opacity 180ms var(--ease-out);
+}
+
+.sk-area-row:first-child {
+  border-top: 0;
+}
+
+.sk-area-row.is-retired {
+  opacity: 0.7;
+}
+
+.sk-area-row .sk-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .sk-manage {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .sk-area-row {
+    grid-template-columns: 1fr;
+  }
+
+  .sk-area-row .sk-tools {
+    justify-content: flex-start;
+  }
+}
+
 .saved-pop {
   animation: saved-in 380ms var(--ease-out) both;
 }

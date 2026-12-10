@@ -227,7 +227,7 @@
 }
 
 .sv-choice-label {
-  font-size: 0.72rem;
+  font-size: 0.75rem; /* 12px: the smallest text the survey shows */
   line-height: 1.2;
   color: var(--muted);
 }
@@ -260,7 +260,8 @@
   }
 
   .sv-choice-label {
-    font-size: 0.66rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
   }
 }
 
