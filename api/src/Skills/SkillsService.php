@@ -20,13 +20,44 @@ final class SkillsService
     {
     }
 
-    /** @return list<array{id: int, name: string, description: string}> */
+    /**
+     * The areas in use (not retired): what a person rates and a job asks for.
+     *
+     * @return list<array{id: int, name: string, description: string}>
+     */
     public function areas(int $org): array
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT id, name, description FROM skill_area WHERE organisation_id = ? ORDER BY position, id'
+        return $this->areaRows(
+            'SELECT id, name, description FROM skill_area WHERE organisation_id = ? AND retired_at IS NULL'
+            . ' ORDER BY position, id',
+            [$org]
         );
-        $stmt->execute([$org]);
+    }
+
+    /**
+     * Retired areas this person has ratings in: their old ratings stay readable.
+     *
+     * @return list<array{id: int, name: string, description: string}>
+     */
+    public function retiredRated(int $org, int $userId): array
+    {
+        return $this->areaRows(
+            'SELECT a.id, a.name, a.description FROM skill_area a WHERE a.organisation_id = ?'
+            . ' AND a.retired_at IS NOT NULL AND EXISTS (SELECT 1 FROM skill_rating r'
+            . ' JOIN skill_assessment s ON s.id = r.assessment_id WHERE r.area_id = a.id AND s.user_id = ?)'
+            . ' ORDER BY a.position, a.id',
+            [$org, $userId]
+        );
+    }
+
+    /**
+     * @param list<mixed> $args
+     * @return list<array{id: int, name: string, description: string}>
+     */
+    private function areaRows(string $sql, array $args): array
+    {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($args);
 
         return array_values(array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
@@ -73,6 +104,10 @@ final class SkillsService
         }
         if (count(SkillRequirements::knownAreas($this->pdo, $org, $ids)) !== count($ids)) {
             throw ApiError::validation('ratings', 'Rate the skill areas from the list.');
+        }
+        $active = array_column($this->areas($org), 'id');
+        if (array_diff($ids, $active) !== []) {
+            throw ApiError::validation('ratings', 'Rate the skill areas from the list.'); // a retired area
         }
 
         return Transaction::run($this->pdo, function () use ($user, $org, $ratings, $nowUtc): int {

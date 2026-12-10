@@ -1,0 +1,9 @@
+{
+  "$comment": "PUT /api/skills/manage/order: every active skill area id, in the new order.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ids"],
+  "properties": {
+    "ids": { "type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": { "type": "integer", "minimum": 1 } }
+  }
+}

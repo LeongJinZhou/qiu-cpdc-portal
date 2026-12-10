@@ -23,8 +23,12 @@ final class SkillsController
 
         return Response::json([
             'areas' => $service->areas($org),
+            'retired_areas' => $service->retiredRated($org, $user['id']), // part C
             'history' => $service->history($org, $user['id']),
             'jobs' => $service->comparableJobs($org, JobsController::today($app, $user)),
+            // part C: workshops attended, upcoming workshops and career-path steps per area
+            'growth' => (object) (new SkillGrowth($app->pdo(), $app->settings($org)->string('display_timezone')))
+                ->forUser($user, $app->now()),
         ]);
     }
 
@@ -36,7 +40,9 @@ final class SkillsController
     public static function areas(Request $req, array $params, App $app): Response
     {
         $user = $req->user ?? throw new \LogicException('route is not public');
-        if (!$app->access()->can($user, 'jobs.manage')) {
+        // part C: also the managers who tag workshops and career-path steps
+        $managers = ['jobs.manage', 'skills.manage', 'workshops.manage', 'careerpath.manage'];
+        if (array_filter($managers, fn (string $p): bool => $app->access()->can($user, $p)) === []) {
             $app->access()->require($user, 'skills.own');
         }
 

@@ -18,6 +18,7 @@ final class InterviewRoutes
             ->add('GET', '/api/interview/status', InterviewController::status(...))
             ->add('GET', '/api/interview/sessions', InterviewController::sessions(...))
             ->add('POST', '/api/interview/sessions', InterviewController::start(...), rate: $start)
+            ->add('POST', '/api/applications/{id}/practise', InterviewController::practise(...), rate: $start) // part C
             ->add('GET', '/api/interview/sessions/{id}', InterviewController::show(...))
             ->add(
                 'POST',

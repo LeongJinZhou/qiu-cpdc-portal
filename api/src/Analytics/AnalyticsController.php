@@ -71,6 +71,23 @@ final class AnalyticsController
                     $rows
                 ));
         }
+        if (($req->query['report'] ?? '') === 'jobs') { // part C: the jobs funnel, one row per job
+            $rows = $reports->jobFunnel($filters);
+            Audit::log($app->pdo(), $admin, 'analytics.export', 'jobs_funnel', ['rows' => count($rows),
+                'filters' => $req->query]);
+            $types = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'internship' => 'Internship',
+                'contract' => 'Contract'];
+
+            return Csv::response("jobs-funnel-$date.csv", ['Job', 'Employer', 'Type', 'Status',
+                'Closing date', 'Posted (Malaysia time)', 'Applications',
+                ...array_map(static fn (string $s): string => ucfirst($s), AnalyticsService::STAGES)], array_map(
+                    static fn (array $r): array => [$r['title'], $r['employer'], $types[(string) $r['job_type']]
+                        ?? (string) $r['job_type'], ucfirst((string) $r['status']), $r['closing_date'],
+                        $time($r['created_at']), (int) $r['applications'],
+                        ...array_map(static fn (string $s): int => (int) $r["stage_$s"], AnalyticsService::STAGES)],
+                    $rows
+                ));
+        }
         $rows = $reports->readiness($filters);
         // The query passed analytics.query.json in filters() above: known keys only.
         Audit::log($app->pdo(), $admin, 'analytics.export', 'student_readiness', ['rows' => count($rows),

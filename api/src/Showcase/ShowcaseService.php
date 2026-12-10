@@ -93,9 +93,8 @@ final class ShowcaseService
             throw new \RuntimeException('showcase image folder cannot be created');
         }
         $name = ImageCheck::storedName($type['ext']);
-        if (!copy($type['path'], $this->imageDir . '/' . $name)) {
-            throw new \RuntimeException('showcase image cannot be stored');
-        }
+        // part C: the stored file is written again, so EXIF and location data from the upload are dropped
+        ImageScrub::write($type['path'], $type['type'], $this->imageDir . '/' . $name);
         @unlink($type['path']);
         $old = $this->swapImage($projectId, $name, $type['mime']);
         $this->deleteFile($old);

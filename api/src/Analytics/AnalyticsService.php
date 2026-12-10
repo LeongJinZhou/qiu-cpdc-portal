@@ -19,7 +19,7 @@ final class AnalyticsService
     private const TOP = 8;
     private const RISK_LIST = 20;
     private const STATUSES = ['employed', 'self_employed', 'further_study', 'seeking', 'not_seeking', 'unknown'];
-    private const STAGES = ['submitted', 'reviewing', 'shortlisted', 'interview', 'offered', 'hired', 'rejected',
+    public const STAGES = ['submitted', 'reviewing', 'shortlisted', 'interview', 'offered', 'hired', 'rejected',
         'withdrawn'];
     private const JOB_EMPLOYER = ' FROM job_application a JOIN job_posting j ON j.id = a.job_id'
         . ' JOIN employer e ON e.id = j.employer_id';

@@ -35,7 +35,10 @@ RUN node tools/package-exabytes.mjs /out
 
 # 4. Run time: Apache + PHP 8.3 with the extensions cPanel's PHP selector offers (docs/RELEASE.md section 4).
 FROM php:8.3-apache-bookworm
-RUN docker-php-ext-install -j"$(nproc)" pdo_mysql \
+RUN apt-get update && apt-get install -y --no-install-recommends libpng-dev libjpeg-dev libwebp-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql gd \
     && a2enmod headers remoteip rewrite \
     && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && printf 'expose_php = Off\nupload_max_filesize = 6M\npost_max_size = 7M\nmemory_limit = 256M\n' > "$PHP_INI_DIR/conf.d/zz-app.ini"
