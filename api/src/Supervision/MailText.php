@@ -105,6 +105,21 @@ final class MailText
     }
 
     /**
+     * To an alumnus: tell us what you do now (their job confirmation is overdue).
+     *
+     * @return array{string, string}
+     */
+    public static function alumniJobConfirmation(string $name, string $appUrl): array
+    {
+        return ['Please confirm what you do now',
+            'Dear ' . ($name === '' ? 'alumnus' : $name) . ",\n\n"
+            . 'Quest International University keeps in touch with its graduates. Please tell us what you do now: your'
+            . " job, your studies, or that you are looking for work. It takes about a minute.\n\n"
+            . 'Sign in here and the page asks you: ' . rtrim($appUrl, '/') . "/login\n\n"
+            . 'We ask again from time to time while your answer is out of date.' . self::SIGN_OFF];
+    }
+
+    /**
      * To the industry supervisor: the university supervisor will be in touch.
      *
      * @param Internship $i

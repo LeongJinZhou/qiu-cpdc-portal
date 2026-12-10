@@ -44,7 +44,8 @@ for (const viewport of VIEWPORTS) {
         company: 'Fake Placement Sdn Bhd',
         supervisorEmail: `fake.supervisor.${run}@company.example`,
         start: dayFromToday(-30),
-        end: dayFromToday(60),
+        // The survey opens on the end date (part B), so this internship has just ended.
+        end: dayFromToday(-1),
       });
       await expect(page.getByRole('button', { name: 'Log a week' })).toBeVisible();
       await page.getByRole('tab', { name: 'Placement' }).click();

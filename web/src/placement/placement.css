@@ -276,6 +276,13 @@
   margin-left: 42px;
 }
 
+/* The name is a link on phones too: at least 24px tall (WCAG 2.2 AA). */
+.pl-row-who .person-name {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
 .pl-row-where strong {
   overflow-wrap: anywhere;
 }
@@ -441,4 +448,101 @@
 .pl-table td:first-child {
   min-width: 160px;
   overflow-wrap: break-word;
+}
+
+/* A company that is an employer of CPDC's list: the student's note under the field, CPDC's name under the company. */
+.pl-linked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.pl-linked svg {
+  flex: none;
+}
+
+/* CPDC's Link to employer: typed names on the left, the employer on the right. */
+.pl-link-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: 16px 18px 18px;
+  background: var(--surface-2);
+}
+
+.pl-link-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pl-link-col {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.pl-link-col legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.pl-link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.pl-link-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.pl-link-item:hover {
+  border-color: var(--line-strong);
+}
+
+.pl-link-item:has(input:checked) {
+  border-color: var(--crimson);
+  background: var(--crimson-tint);
+}
+
+.pl-link-item:has(input:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+.pl-link-item input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--crimson);
+}
+
+@media (max-width: 760px) {
+  .pl-link-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pl-link-panel {
+    padding: 14px;
+  }
 }

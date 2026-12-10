@@ -1,17 +1,29 @@
 // The student's placement (industry visit) form, in four groups. Once submitted, a change needs a reason; the server
 // keeps the old and new values for CPDC.
-import { Building2, CalendarRange, Contact, GraduationCap, MapPin, UserRoundCheck } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiFailure, apiGet, apiWrite, useLoad } from '../api';
+import { Building2, CalendarRange, Contact, GraduationCap, Link2, UserRoundCheck } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { ApiFailure, apiWrite } from '../api';
 import { errorText, Notice, Spinner } from '../ui/parts';
+import { CompanyMatches } from './CompanyMatches';
 import { stateForPostcode } from './postcode';
-import { MALAYSIAN_STATES, REASON_LABEL, monthName, type ChangeReason, type KnownCompany, type MyPlacement, type Placement } from './types';
+import {
+  MALAYSIAN_STATES,
+  REASON_LABEL,
+  monthName,
+  type ChangeReason,
+  type EmployerChoice,
+  type KnownCompany,
+  type MyPlacement,
+  type Placement,
+} from './types';
 
 type Student = MyPlacement['student'];
 
 interface Draft {
   programme: string;
   company: string;
+  /** Set when the company was picked from CPDC's employer list; typing in the field clears it. */
+  employer_id: number | null;
   business_nature: string;
   company_address_1: string;
   company_address_2: string;
@@ -41,6 +53,7 @@ function draftFrom(p: Placement | null, student: Student): Draft {
   return {
     programme: text(student.programme),
     company: text(p?.company),
+    employer_id: p?.employer_id ?? null,
     business_nature: text(p?.business_nature),
     company_address_1: text(p?.company_address_1),
     company_address_2: text(p?.company_address_2),
@@ -97,11 +110,24 @@ export function PlacementForm({
       return { ...d, company_postcode: value, ...(fill ? { company_state: after } : {}) };
     });
 
+  // Typing a name makes it typed text again: the link to CPDC's employer list belongs to a pick, not to a spelling.
+  const setCompany = (value: string) => setDraft((d) => ({ ...d, company: value, employer_id: null }));
+
+  // An employer of CPDC's list: its name is the company, and the placement is linked to it.
+  const pickEmployer = (e: EmployerChoice) =>
+    setDraft((d) => ({
+      ...d,
+      company: e.name,
+      employer_id: e.id,
+      business_nature: e.industry && businessNatures.includes(e.industry) ? e.industry : d.business_nature,
+    }));
+
   // A company earlier interns sent: take its name and address in one tap.
   const useCompany = (c: KnownCompany) =>
     setDraft((d) => ({
       ...d,
       company: c.company,
+      employer_id: null,
       business_nature: c.business_nature && businessNatures.includes(c.business_nature) ? c.business_nature : d.business_nature,
       company_address_1: c.company_address_1 ?? '',
       company_address_2: c.company_address_2 ?? '',
@@ -126,6 +152,7 @@ export function PlacementForm({
     const body: Record<string, unknown> = {
       programme: draft.programme.trim(),
       company: draft.company.trim(),
+      employer_id: draft.employer_id,
       business_nature: draft.business_nature,
       company_address_1: draft.company_address_1.trim(),
       company_address_2: draft.company_address_2.trim(),
@@ -184,8 +211,19 @@ export function PlacementForm({
       <Group icon={<Building2 size={17} aria-hidden="true" />} title="Company and address">
         <div className="grid-2">
           <div className="stack pl-company">
-            {field('company', 'Company', { autoComplete: 'organization' })}
-            <CompanyMatches typed={draft.company} current={draft.company_address_1} onUse={useCompany} />
+            <Field id="pl-company" label="Company" value={draft.company} onChange={setCompany} invalid={bad('company')} autoComplete="organization" />
+            {draft.employer_id !== null && (
+              <p className="pl-linked small">
+                <Link2 size={14} aria-hidden="true" /> On CPDC's employer list. Change the name to type a different company.
+              </p>
+            )}
+            <CompanyMatches
+              typed={draft.company}
+              current={draft.company_address_1}
+              linked={draft.employer_id !== null}
+              onUse={useCompany}
+              onPickEmployer={pickEmployer}
+            />
           </div>
           <div className="field">
             <label htmlFor="pl-nature">Nature of business</label>
@@ -284,39 +322,6 @@ export function PlacementForm({
         )}
       </div>
     </form>
-  );
-}
-
-/** Companies earlier interns sent whose name holds what the student typed: one tap fills the address. */
-function CompanyMatches({ typed, current, onUse }: { typed: string; current: string; onUse: (c: KnownCompany) => void }) {
-  const [q, setQ] = useState('');
-  useEffect(() => {
-    const t = window.setTimeout(() => setQ(typed.trim()), 300);
-    return () => window.clearTimeout(t);
-  }, [typed]);
-  const search = q.length >= 2;
-  const found = useLoad(`companies:${search ? q : ''}`, () =>
-    search ? apiGet<{ items: KnownCompany[] }>('/api/placement/companies', { q }) : Promise.resolve({ items: [] as KnownCompany[] }),
-  );
-  const items = (found.data?.items ?? []).filter((c) => !(c.company === typed.trim() && (c.company_address_1 ?? '') === current)).slice(0, 4);
-  if (!search || items.length === 0) return null;
-  return (
-    <div className="pl-matches" aria-live="polite">
-      <span className="hint">Other interns went here. Use one to fill in the address:</span>
-      <ul>
-        {items.map((c) => (
-          <li key={c.company}>
-            <button type="button" className="pl-match" onClick={() => onUse(c)}>
-              <MapPin size={14} aria-hidden="true" />
-              <span>
-                <strong>{c.company}</strong>
-                <span className="muted"> {[c.company_postcode, c.company_state, c.company_country].filter(Boolean).join(', ')}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

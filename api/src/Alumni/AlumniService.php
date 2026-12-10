@@ -145,6 +145,7 @@ final class AlumniService
                 . ' graduation_year = VALUES(graduation_year)'
             )->execute([$userId, $admin['organisation_id'], $row['department'], $graduationYear]);
             if ($row['role'] !== 'alumni') {
+                InternshipJob::record($this->pdo, $admin, $userId); // part B: offered a job by the internship company
                 Audit::log($this->pdo, $admin, 'alumni.convert', 'user:' . $userId, [
                     'graduation_year' => $graduationYear, 'linkedin_linked' => (bool) $row['linked'],
                 ]);

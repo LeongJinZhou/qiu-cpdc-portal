@@ -23,7 +23,8 @@ final class PlacementReport
         'allowance_min' => 'i.monthly_allowance_rm >= ?', 'allowance_max' => 'i.monthly_allowance_rm <= ?'];
     private const FACULTY = 'COALESCE(p.faculty, u.department)';
     private const FROM = ' FROM internship i JOIN `user` u ON u.id = i.student_id'
-        . ' LEFT JOIN career_profile p ON p.user_id = u.id LEFT JOIN linkedin_account l ON l.user_id = u.id';
+        . ' LEFT JOIN career_profile p ON p.user_id = u.id LEFT JOIN linkedin_account l ON l.user_id = u.id'
+        . ' LEFT JOIN employer e ON e.id = i.employer_id';
 
     public function __construct(private readonly PDO $pdo)
     {
@@ -69,7 +70,8 @@ final class PlacementReport
         $count->execute($args);
         $stmt = $this->pdo->prepare(
             'SELECT i.id AS internship_id, u.id AS student_id, u.display_name, u.matric_no, u.picture_url,'
-            . ' ' . self::FACULTY . ' AS faculty, l.profile_url AS linkedin_url, i.company, i.business_nature,'
+            . ' ' . self::FACULTY . ' AS faculty, l.profile_url AS linkedin_url, i.company, e.name AS employer_name,'
+            . ' i.business_nature,'
             . ' i.company_state, i.company_country, i.start_date, i.end_date, i.batch_month, i.batch_year,'
             . ' i.monthly_allowance_rm, i.has_hr_contact, i.supervisor_name, i.placement_submitted_at,'
             . ' (SELECT COUNT(*) FROM internship_change_log c WHERE c.internship_id = i.id) AS changes,'
@@ -127,7 +129,8 @@ final class PlacementReport
 
     /**
      * Satisfaction per company: answers, average rating, % who recommend it to juniors, % offered a job.
-     * Companies group case-insensitively (the column's collation).
+     * A company is an employer of the list when the placements are linked to it, else the lowercased, trimmed name
+     * students typed (EmployerLink::GROUP_KEY).
      *
      * @param Query $query
      * @return array{companies: list<array<string, mixed>>, total: array<string, mixed>}
@@ -139,8 +142,8 @@ final class PlacementReport
             . ' AVG(s.recommend_juniors) AS recommend_rate, AVG(s.offered_job) AS offer_rate';
         $from = self::FROM . ' JOIN internship_satisfaction s ON s.internship_id = i.id';
         $stmt = $this->pdo->prepare(
-            "SELECT MIN(i.company) AS company, $measures $from WHERE $where GROUP BY i.company"
-            . ' ORDER BY responses DESC, company LIMIT 500'
+            'SELECT ' . EmployerLink::GROUP_NAME . " AS company, $measures $from WHERE $where"
+            . ' GROUP BY ' . EmployerLink::GROUP_KEY . ' ORDER BY responses DESC, company LIMIT 500'
         );
         $stmt->execute($args);
         $total = $this->pdo->prepare("SELECT $measures $from WHERE $where");
@@ -165,7 +168,8 @@ final class PlacementReport
         $stmt = $this->pdo->prepare(
             'SELECT u.display_name, u.matric_no, ' . self::FACULTY . ' AS faculty, i.'
             . implode(', i.', PlacementForm::FIELDS) . ', i.placement_submitted_at,'
-            . ' (SELECT COUNT(*) FROM internship_change_log c WHERE c.internship_id = i.id) AS changes'
+            . ' (SELECT COUNT(*) FROM internship_change_log c WHERE c.internship_id = i.id) AS changes,'
+            . ' e.name AS employer'
             . self::FROM . " WHERE $where ORDER BY i.batch_year, i.batch_month, u.display_name, i.id"
             . ' LIMIT ' . self::EXPORT_LIMIT
         );
@@ -186,8 +190,10 @@ final class PlacementReport
         $stmt = $this->pdo->prepare(
             'SELECT u.display_name, u.matric_no, ' . self::FACULTY . ' AS faculty, i.company, i.business_nature,'
             . ' i.batch_month, i.batch_year, s.recommend_juniors, s.overall_rating, s.offered_job, s.feedback,'
-            . ' s.updated_at' . self::FROM . ' JOIN internship_satisfaction s ON s.internship_id = i.id'
-            . " WHERE $where ORDER BY i.company, u.display_name, i.id LIMIT " . self::EXPORT_LIMIT
+            . ' s.updated_at, e.name AS employer' . self::FROM
+            . ' JOIN internship_satisfaction s ON s.internship_id = i.id'
+            . " WHERE $where ORDER BY COALESCE(e.name, i.company), i.employer_id, i.company, u.display_name, i.id"
+            . ' LIMIT ' . self::EXPORT_LIMIT
         );
         $stmt->execute($args);
 
@@ -206,12 +212,12 @@ final class PlacementReport
         $args = [$org];
         if (($query['q'] ?? '') !== '') {
             $like = self::like((string) $query['q']);
-            $where .= ' AND (u.display_name LIKE ? OR u.matric_no LIKE ? OR i.company LIKE ?)';
-            array_push($args, $like, $like, $like);
+            $where .= ' AND (u.display_name LIKE ? OR u.matric_no LIKE ? OR i.company LIKE ? OR e.name LIKE ?)';
+            array_push($args, $like, $like, $like, $like);
         }
         if (($query['company'] ?? '') !== '') {
-            $where .= ' AND i.company LIKE ?';
-            $args[] = self::like((string) $query['company']);
+            $where .= ' AND (i.company LIKE ? OR e.name LIKE ?)';
+            array_push($args, self::like((string) $query['company']), self::like((string) $query['company']));
         }
         if (($query['faculty'] ?? '') !== '') {
             $where .= ' AND ' . self::FACULTY . ' = ?';

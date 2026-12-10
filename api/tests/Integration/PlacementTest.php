@@ -37,6 +37,8 @@ final class PlacementTest extends HttpTestCase
     ];
     private const SURVEY = ['recommend_juniors' => true, 'overall_rating' => 4, 'offered_job' => false,
         'feedback' => 'Good mentors.'];
+    /** An internship that ended yesterday (the clock is 15 January 2027): the survey is open. */
+    private const ENDED = ['end_date' => '2027-01-14'];
 
     /**
      * @param array<string, mixed> $changes
@@ -180,7 +182,7 @@ final class PlacementTest extends HttpTestCase
     {
         $this->signInAs('student');
         $this->refused('PUT', '/api/placement/satisfaction', self::SURVEY, 409, 'NO_INTERNSHIP');
-        $this->savePlacement();
+        $this->savePlacement(self::ENDED);
         foreach (
             [['overall_rating' => 0], ['overall_rating' => 6], ['overall_rating' => '5'],
             ['recommend_juniors' => 'yes'], ['user_id' => 1]] as $change
@@ -284,10 +286,12 @@ final class PlacementTest extends HttpTestCase
     public function testSatisfactionPerCompanyAndBothCsvExportsAreFormulaSafeAndAudited(): void
     {
         $this->signInAs('student');
-        $this->savePlacement(['company' => '=HYPERLINK("http://evil")', 'roles_responsibilities' => '＠SUM(A1) roles']);
+        $this->savePlacement(['company' => '=HYPERLINK("http://evil")', 'roles_responsibilities' => '＠SUM(A1) roles']
+            + self::ENDED);
         $this->json('PUT', '/api/placement/satisfaction', self::SURVEY);
         $this->signInAs('student-b');
-        $this->savePlacement(['company' => '=hyperlink("http://evil")', 'supervisor_email' => 'b@company.example']);
+        $this->savePlacement(['company' => '=hyperlink("http://evil")', 'supervisor_email' => 'b@company.example']
+            + self::ENDED);
         $this->json('PUT', '/api/placement/satisfaction', ['overall_rating' => 2, 'offered_job' => true,
             'recommend_juniors' => false] + self::SURVEY);
 

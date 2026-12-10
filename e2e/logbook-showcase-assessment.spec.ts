@@ -102,7 +102,7 @@ test('logbook with supervisor approval, project showcase and a self-assessment',
   // The student takes it; the server's result shows on the profile.
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'student-b');
-  await page.getByRole('link', { name: 'Assessments' }).click();
+  await page.getByRole('link', { name: 'Assessments', exact: true }).click();
   await page.getByRole('article').filter({ hasText: ASSESSMENT }).getByRole('link', { name: 'Start' }).click();
   await page.getByLabel('Often').check();
   await page.getByRole('button', { name: 'See my result' }).click();

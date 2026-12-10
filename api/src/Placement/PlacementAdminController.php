@@ -62,6 +62,49 @@ final class PlacementAdminController
         return Response::json($report->satisfaction($admin['organisation_id'], self::query($req)));
     }
 
+    /**
+     * Company names typed by students and not yet linked to an employer.
+     *
+     * @param array<string, string> $params
+     */
+    public static function unlinked(Request $req, array $params, App $app): Response
+    {
+        $admin = self::admin($req, $app);
+        $query = (new Validator())->query(ProfileController::SCHEMAS . 'placement.unlinked.query.json', $req->query);
+
+        return Response::json(['items' => (new EmployerLink($app->pdo()))
+            ->unlinked($admin['organisation_id'], trim((string) ($query['q'] ?? '')))]);
+    }
+
+    /**
+     * Employers to link to: the picker of the Link to employer action (active employers by name).
+     *
+     * @param array<string, string> $params
+     */
+    public static function employers(Request $req, array $params, App $app): Response
+    {
+        $admin = self::admin($req, $app);
+        $query = (new Validator())->query(ProfileController::SCHEMAS . 'placement.unlinked.query.json', $req->query);
+
+        return Response::json(['items' => (new EmployerLink($app->pdo()))
+            ->search($admin['organisation_id'], trim((string) ($query['q'] ?? '')), 10)]);
+    }
+
+    /**
+     * Merges typed company names into one employer (audited).
+     *
+     * @param array<string, string> $params
+     */
+    public static function linkEmployer(Request $req, array $params, App $app): Response
+    {
+        $admin = self::admin($req, $app);
+        $body = (new Validator())->validate(ProfileController::SCHEMAS . 'placement.link-employer.json', $req->json());
+        /** @var list<string> $names */
+        $names = $body['companies'];
+
+        return Response::json((new EmployerLink($app->pdo()))->link($admin, (int) $body['employer_id'], $names));
+    }
+
     /** @param array<string, string> $params */
     public static function exportVisits(Request $req, array $params, App $app): Response
     {
@@ -75,7 +118,8 @@ final class PlacementAdminController
         $header = ['Student', 'Matric no', 'Faculty', 'Company', 'Nature of business', 'Address line 1',
             'Address line 2', 'Address line 3', 'Postcode', 'State', 'Country', 'Start date', 'End date', 'Batch',
             'Monthly allowance (RM)', 'Roles and responsibilities', 'HR name', 'HR phone', 'HR email',
-            'Industry supervisor', 'Supervisor email', 'Supervisor phone', 'Submitted (Malaysia time)', 'Changes'];
+            'Industry supervisor', 'Supervisor email', 'Supervisor phone', 'Submitted (Malaysia time)', 'Changes',
+            'Linked employer'];
 
         return Csv::response('industry-visit-' . gmdate('Y-m-d', $app->now()) . '.csv', $header, array_map(
             static fn (array $r): array => [
@@ -90,7 +134,7 @@ final class PlacementAdminController
                     is_string($r['placement_submitted_at']) ? $r['placement_submitted_at'] : null,
                     $zone
                 ),
-                (int) $r['changes'],
+                (int) $r['changes'], $r['employer'],
             ],
             $rows
         ));
@@ -108,7 +152,7 @@ final class PlacementAdminController
         $zone = $app->settings($org)->string('display_timezone');
         $header = ['Student', 'Matric no', 'Faculty', 'Company', 'Nature of business', 'Batch',
             'Would recommend to QIU juniors', 'Overall rating (1-5)', 'Rating', 'Offered a job', 'Feedback',
-            'Answered (Malaysia time)'];
+            'Answered (Malaysia time)', 'Linked employer'];
 
         return Csv::response('industry-satisfaction-' . gmdate('Y-m-d', $app->now()) . '.csv', $header, array_map(
             static fn (array $r): array => [
@@ -116,7 +160,7 @@ final class PlacementAdminController
                 self::batch($r['batch_month'], $r['batch_year']), (int) $r['recommend_juniors'] === 1 ? 'Yes' : 'No',
                 (int) $r['overall_rating'], self::RATING[(int) $r['overall_rating']] ?? '',
                 (int) $r['offered_job'] === 1 ? 'Yes' : 'No', $r['feedback'],
-                WorkshopTime::readable((string) $r['updated_at'], $zone),
+                WorkshopTime::readable((string) $r['updated_at'], $zone), $r['employer'],
             ],
             $rows
         ));

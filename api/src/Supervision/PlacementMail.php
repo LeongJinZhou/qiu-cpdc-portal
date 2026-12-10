@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cpdc\Supervision;
 
+use Cpdc\Alumni\JobReminders;
 use Cpdc\App;
 use Cpdc\Db\Transaction;
 use Cpdc\Logbook\Mail\Mailer;
@@ -22,7 +23,9 @@ use PDO;
  *   until signed, at most report_duty_max_emails per supervisor address;
  * - visit reminder to the university supervisor from visit_reminder_days_before the visit day (start +
  *   visit_offset_days), with a notice to the industry supervisor; one more once the visit is late;
- * - once per university supervisor, a note to the student naming them.
+ * - once per university supervisor, a note to the student naming them;
+ * - to an alumnus whose job confirmation is overdue, a reminder to confirm it (Alumni\JobReminders), repeated at
+ *   most every alumni_job_reminder_days. Not part of a run for one internship (the placement form's own save).
  *
  * @phpstan-import-type Internship from Internships
  */
@@ -132,6 +135,22 @@ final class PlacementMail
 
                 return true;
             });
+        }
+        if ($internshipId === null) { // part B: alumni whose job confirmation is overdue, last in the queue
+            $reminders = new JobReminders(
+                $this->pdo,
+                $this->org,
+                $this->now,
+                $this->settings->int('alumni_job_confirm_days'),
+                $this->settings->int('alumni_job_reminder_days')
+            );
+            foreach ($reminders->due($this->max) as $alumnusId) {
+                $this->attempt(
+                    $alumnusId,
+                    fn (): bool => $reminders->send($alumnusId, $this->mailer, $this->appUrl),
+                    static fn () => $reminders->rest($alumnusId)
+                );
+            }
         }
 
         return ['sent' => $this->sent, 'failed' => $this->failed];
@@ -328,12 +347,14 @@ final class PlacementMail
 
     /**
      * One email in its own transaction: a refused email rolls back its row and the run goes on. The work returns
-     * false when it found nothing left to send. A failure lets the internship rest (NOT_RESTING). Logs the
-     * internship and the error kind only, never an address.
+     * false when it found nothing left to send. A failure lets the internship rest (NOT_RESTING), or, for an
+     * email that is not about an internship, runs $rest with the id. Logs the id and the error kind only, never
+     * an address.
      *
      * @param \Closure(): bool $send
+     * @param (\Closure(): mixed)|null $rest what a failure does instead of resting the internship
      */
-    private function attempt(int $internshipId, \Closure $send): void
+    private function attempt(int $internshipId, \Closure $send, ?\Closure $rest = null): void
     {
         if ($this->full()) {
             return;
@@ -344,7 +365,13 @@ final class PlacementMail
             }
         } catch (\Throwable $e) {
             $this->failed++;
-            error_log("placement mail: one email for internship $internshipId not sent (" . $e::class . ')');
+            error_log('placement mail: one email for ' . ($rest === null ? 'internship' : 'alumnus')
+                . " $internshipId not sent (" . $e::class . ')');
+            if ($rest !== null) {
+                $rest();
+
+                return;
+            }
             $this->pdo->prepare(
                 'INSERT INTO placement_reminder (internship_id, kind, organisation_id, sent_at)'
                 . " VALUES (?, 'send_failed', ?, ?) ON DUPLICATE KEY UPDATE sent_at = VALUES(sent_at)"

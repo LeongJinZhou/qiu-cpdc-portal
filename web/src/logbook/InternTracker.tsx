@@ -27,7 +27,7 @@ export function InternTracker({ me, go }: { me: Me; go: (to: string) => void }) 
         <button type="button" role="tab" aria-selected={tab === 'satisfaction'} onClick={() => setTab('satisfaction')}>Satisfaction</button>
       </div>
       {tab === 'logbook' && <LogbookProgress go={go} withHead={false} />}
-      {tab === 'placements' && <PlacementsAdmin />}
+      {tab === 'placements' && <PlacementsAdmin csrf={me.csrf_token} />}
       {tab === 'supervision' && <SupervisionAdmin me={me} go={go} />}
       {tab === 'satisfaction' && <SatisfactionAdmin />}
     </>
