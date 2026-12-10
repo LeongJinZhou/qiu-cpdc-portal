@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Cpdc\Placement;
+
+use PDO;
+
+/**
+ * A student hired into an internship job gets a draft placement, so the form is half done: the company is the
+ * employer, the dates run from today for the job's length (six months when the job names none), the supervisor is
+ * empty and the placement is not submitted. The student completes and submits it. A student who already has an
+ * internship keeps it untouched.
+ *
+ * Runs inside the caller's transaction (the status change), so the hire and the draft commit together.
+ */
+final class FromHire
+{
+    public const DEFAULT_MONTHS = 6;
+
+    /**
+     * @param string $today the organisation's date, YYYY-MM-DD
+     * @return int|null the new internship id, or null when the student already has an internship
+     */
+    public static function ensure(
+        PDO $pdo,
+        int $org,
+        int $studentId,
+        string $company,
+        ?int $durationMonths,
+        string $today
+    ): ?int {
+        $stmt = $pdo->prepare('SELECT id FROM internship WHERE student_id = ? AND organisation_id = ? FOR UPDATE');
+        $stmt->execute([$studentId, $org]);
+        if ($stmt->fetchColumn() !== false) {
+            return null;
+        }
+        $start = new \DateTimeImmutable($today, new \DateTimeZone('UTC'));
+        $months = $durationMonths !== null && $durationMonths > 0 ? $durationMonths : self::DEFAULT_MONTHS;
+        $end = $start->modify("+$months months")->modify('-1 day');
+        try {
+            $pdo->prepare(
+                'INSERT INTO internship (organisation_id, student_id, company, supervisor_name, supervisor_email,'
+                . " start_date, end_date) VALUES (?, ?, ?, '', '', ?, ?)"
+            )->execute([$org, $studentId, mb_substr($company, 0, 200), $start->format('Y-m-d'), $end->format('Y-m-d')]);
+        } catch (\PDOException $e) {
+            if (($e->errorInfo[1] ?? null) === 1062) { // another request made it first
+                return null;
+            }
+            throw $e;
+        }
+
+        return (int) $pdo->lastInsertId();
+    }
+}

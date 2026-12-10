@@ -1,8 +1,9 @@
 {
-  "$comment": "Text fields of POST /api/jobs/{id}/apply (multipart). The optional CV is the file field 'cv' (PDF).",
+  "$comment": "Text fields of POST /api/jobs/{id}/apply (multipart). The optional CV is the file field 'cv' (PDF), or cv_source 'portal' for a copy of the CV builder CV (then no file).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "note": { "type": "string", "maxLength": 2000 }
+    "note": { "type": "string", "maxLength": 2000 },
+    "cv_source": { "enum": ["upload", "portal"] }
   }
 }

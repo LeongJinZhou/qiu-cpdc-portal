@@ -11,6 +11,7 @@ use Cpdc\Http\Paginator;
 use Cpdc\Http\Request;
 use Cpdc\Http\Response;
 use Cpdc\Http\Validator;
+use Cpdc\Logbook\Mail\Mailers;
 use Cpdc\Profile\ProfileController;
 use Cpdc\Profile\ProfileService;
 
@@ -113,6 +114,7 @@ final class ManageController
         $profile = (new ProfileService($app->pdo()))->get($org, $application['user_id']);
         Audit::log($app->pdo(), $admin, 'application.view', 'application:' . $application['id']);
         $application['has_cv'] = $application['cv_file'] !== null;
+        // part A: the portal CV sent with the application opens at /application-cv/{id}
         unset($application['cv_file']);
 
         return Response::json([
@@ -127,9 +129,23 @@ final class ManageController
     {
         $admin = self::admin($req, $app);
         $body = (new Validator())->validate(ProfileController::SCHEMAS . 'application.status.json', $req->json());
-        (new ManageService($app->pdo()))->setStatus($admin, (int) $params['id'], (string) $body['status']);
+        $id = (int) $params['id'];
+        $status = (string) $body['status'];
+        $result = (new ManageService($app->pdo()))
+            ->setStatus($admin, $id, $status, JobsController::today($app, $admin));
 
-        return new Response(204);
+        // The change is committed. The email follows and can fail without undoing it.
+        $emailed = false;
+        if ($result['changed']) {
+            try {
+                $emailed = (new StatusMail($app->pdo(), Mailers::fromEnv($app->storageDir), $app->appUrl))
+                    ->notify($admin, $id, $status);
+            } catch (\Throwable $e) {
+                error_log('application status mail failed (' . $e::class . ')');
+            }
+        }
+
+        return Response::json($result + ['emailed' => $emailed]);
     }
 
     /**

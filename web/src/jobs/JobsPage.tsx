@@ -1,5 +1,5 @@
 // Students and alumni: open jobs and internships with filters, one job's detail and applying, and my applications.
-import { BriefcaseBusiness, MapPin, Search } from 'lucide-react';
+import { BriefcaseBusiness, MapPin, Search, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { apiGet, useLoad, type Paged } from '../api';
 import { can, type Me } from '../auth';
@@ -31,6 +31,12 @@ export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
     setPage(1);
     setFilters(draft);
   };
+  const clearFilters = () => {
+    setPage(1);
+    setDraft(NO_FILTERS);
+    setFilters(NO_FILTERS);
+    document.getElementById('jb-q')?.focus(); // the button disappears with the empty message
+  };
   // On a phone the detail replaces the list: start it at the top.
   const select = (id: number | null) => {
     setSelected(id);
@@ -51,7 +57,7 @@ export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
         <button type="button" role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>My applications</button>
       </div>
 
-      {tab === 'mine' && <MyApplications me={me} onOpen={open} />}
+      {tab === 'mine' && <MyApplications me={me} onOpen={open} go={go} />}
 
       {tab === 'open' && (
         <div className="split" data-detail={selected !== null}>
@@ -89,8 +95,13 @@ export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
             {list.loading && !list.data && <SkeletonLines lines={5} />}
             {list.data && list.data.items.length === 0 && (
               <Empty icon={BriefcaseBusiness} title={filtered ? 'No jobs match' : 'No open jobs right now'}>
-                {filtered ? 'Try other filters.' : 'CPDC posts new openings here. Check back soon.'}
+                {filtered ? 'Try other filters, or clear them to see every open job.' : 'CPDC posts new openings here. Check back soon.'}
               </Empty>
+            )}
+            {list.data && list.data.items.length === 0 && filtered && (
+              <div className="empty-action">
+                <button type="button" className="btn" onClick={clearFilters}><X size={16} aria-hidden="true" /> Clear filters</button>
+              </div>
             )}
             <ul className="job-list" aria-busy={list.loading}>
               {list.data?.items.map((job) => (
@@ -123,6 +134,7 @@ export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
                 me={me}
                 onBack={() => select(null)}
                 onApplied={list.reload}
+                go={go}
                 onCompare={can(me, 'skills.own') ? () => go(`/skills?job=${selected}`) : undefined}
               />
             )}

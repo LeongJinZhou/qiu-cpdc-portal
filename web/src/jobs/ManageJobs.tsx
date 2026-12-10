@@ -15,7 +15,7 @@ import './jobs.css';
 
 type View = { kind: 'list' } | { kind: 'edit'; id: number | null } | { kind: 'applicants'; job: ManagedJob };
 
-export function ManageJobs({ me }: { me: Me }) {
+export function ManageJobs({ me, go }: { me: Me; go: (to: string) => void }) {
   const [tab, setTab] = useState<'jobs' | 'employers'>('jobs');
   const [view, setView] = useState<View>({ kind: 'list' });
   const [saved, setSaved] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function ManageJobs({ me }: { me: Me }) {
         />
       )}
       {tab === 'jobs' && view.kind === 'applicants' && (
-        <Applicants job={view.job} me={me} onBack={() => setView({ kind: 'list' })} />
+        <Applicants job={view.job} me={me} go={go} onBack={() => setView({ kind: 'list' })} />
       )}
       {tab === 'jobs' && view.kind === 'list' && (
         <JobTable onEdit={(id) => { setSaved(null); setView({ kind: 'edit', id }); }} onApplicants={(job) => setView({ kind: 'applicants', job })} />

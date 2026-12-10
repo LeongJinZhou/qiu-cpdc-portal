@@ -172,6 +172,9 @@ static function (
             'FAKE-S-0002', 'Student', 'Faculty of Other Studies', 'Bachelor of Other Studies'],
         'graduate' => ['g-sub-graduate', 'graduate@example.test', true, 'example.test', 'Fake Graduate',
             'FAKE-S-0003', 'Student', 'Faculty of Fake Studies', 'Bachelor of Fake Studies'],
+        // part A: an onboarded student with no internship, hired by the e2e part-a-jobs spec
+        'hire-student' => ['g-sub-hire-student', 'hire.student@example.test', true, 'example.test',
+            'Fake Hire Student', 'FAKE-S-0004', 'Student', 'Faculty of Fake Studies', 'Bachelor of Fake Studies'],
         'staff' => ['g-sub-staff', 'staff@example.test', true, 'example.test', 'Fake Staff',
             'FAKE-E-0100', 'Staff', 'Faculty of Fake Studies', 'Lecturer'],
         'admin' => ['g-sub-admin', 'admin@example.test', true, 'example.test', 'Fake CPDC Officer',

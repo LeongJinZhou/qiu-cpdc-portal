@@ -281,13 +281,13 @@ function Editor({
           <Text id="jf-exp" label="Work experience" value={draft.extras.work_experience} onChange={(v) => setExtra('work_experience', v)} />
           <div className="field">
             <label htmlFor="jf-state">State</label>
-            <select id="jf-state" className="select" value={draft.extras.state} aria-invalid={invalid('state')} onChange={(e) => setExtra('state', e.target.value)}>
+            <select id="jf-state" className="select" value={draft.extras.state} aria-invalid={invalid('state')} aria-describedby="jf-state-h" onChange={(e) => setExtra('state', e.target.value)}>
               <option value="">Not stated</option>
               {/* A state saved before this list existed still shows; saving then asks for one from the list. */}
               {draft.extras.state !== '' && !STATES.includes(draft.extras.state) && <option value={draft.extras.state}>{draft.extras.state}</option>}
               {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
-            <span className="hint">Students filter by state.</span>
+            <span className="hint" id="jf-state-h">Students filter by state.</span>
           </div>
           <Text id="jf-country" label="Country" value={draft.extras.country} onChange={(v) => setExtra('country', v)} />
           <Text id="jf-contact" label="Employer contact email" type="email" value={draft.extras.contact_email} onChange={(v) => setExtra('contact_email', v)} hint="Shown as a Contact employer link." invalid={invalid('contact_email')} />

@@ -319,6 +319,76 @@
   text-decoration: underline;
 }
 
+/* part A: choosing where the CV comes from, the focus targets for the result, the no-match action, the CV copy */
+.cv-source {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.cv-source-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-out);
+}
+
+.cv-source-option:hover,
+.cv-source-option:has(input:checked) {
+  border-color: var(--crimson);
+}
+
+.cv-source-option:has(input:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+.cv-source-option input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--crimson);
+}
+
+.cv-source-option .hint {
+  display: block;
+}
+
+.apply-status-action {
+  margin-top: 8px;
+}
+
+.apply-status:focus,
+.applied:focus {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.apply-status {
+  border-radius: var(--radius-control);
+}
+
+.empty-action {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+
+.application-cv .cv-paper {
+  position: static;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
 .levels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
