@@ -91,6 +91,11 @@ $user->execute(['graduate@example.test', 'Fake Graduate', 'FAKE-S-0003', 'Facult
     $now, '2026-11-25', null]);
 $linkedin->execute([(int) $pdo->lastInsertId(), 'li-sub-seed-graduate', 'Fake Graduate',
     'https://www.linkedin.com/in/fake-graduate']);
+// part A: the student behind the persona "hire-student", onboarded, no internship; the e2e part-a-jobs spec hires them.
+$user->execute(['hire.student@example.test', 'Fake Hire Student', 'FAKE-S-0004', 'Faculty of Fake Studies', 'student',
+    $now, $now, '2026-11-25', null]);
+$linkedin->execute([(int) $pdo->lastInsertId(), 'li-sub-seed-hire-student', 'Fake Hire Student',
+    'https://www.linkedin.com/in/fake-hire-student']);
 // The lecturer behind the fake Google persona "staff", onboarded: the e2e supervision spec makes them a university
 // supervisor.
 $user->execute(['staff@example.test', 'Fake Staff', null, 'Faculty of Fake Studies', 'staff', $now, $now, '2026-11-25',

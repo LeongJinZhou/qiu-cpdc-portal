@@ -1,12 +1,12 @@
 // The signed-in person's own applications and their status.
-import { Download, Inbox } from 'lucide-react';
+import { Download, FileText, Inbox } from 'lucide-react';
 import { apiGet, useLoad } from '../api';
 import type { Me } from '../auth';
 import { Empty, LoadError, SkeletonLines } from '../ui/parts';
 import { dateLabel } from '../profile/types';
 import { APPLICATION_LABEL, TYPE_LABEL, applicationTone, dayLabel, type MyApplication } from './types';
 
-export function MyApplications({ me, onOpen }: { me: Me; onOpen: (jobId: number) => void }) {
+export function MyApplications({ me, onOpen, go }: { me: Me; onOpen: (jobId: number) => void; go: (to: string) => void }) {
   const list = useLoad(`my-applications:${me.user.id}`, () => apiGet<{ items: MyApplication[] }>('/api/applications/mine'));
 
   return (
@@ -42,6 +42,11 @@ export function MyApplications({ me, onOpen }: { me: Me; onOpen: (jobId: number)
                   <td className="small num" data-label="Applied">{dateLabel(a.created_at)}</td>
                   <td className="small num" data-label="Closes">{dayLabel(a.closing_date)}</td>
                   <td>
+                    {a.has_portal_cv && (
+                      <button type="button" className="btn btn-quiet btn-small" onClick={() => go(`/application-cv/${a.id}`)} aria-label={`View the CV sent for ${a.title}`}>
+                        <FileText size={15} aria-hidden="true" /> CV
+                      </button>
+                    )}
                     {a.cv_name && (
                       <a className="btn btn-quiet btn-small" href={`/api/applications/${a.id}/cv`} download aria-label={`Download the CV sent for ${a.title}`}>
                         <Download size={15} aria-hidden="true" />

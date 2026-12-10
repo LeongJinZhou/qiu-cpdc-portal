@@ -1,5 +1,5 @@
 // CPDC: the applicants of one job, and one application with the person's profile, note, CV and status.
-import { ArrowLeft, Download, Inbox } from 'lucide-react';
+import { ArrowLeft, Download, FileText, Inbox } from 'lucide-react';
 import { useState } from 'react';
 import { apiGet, apiPatch, useLoad, type Paged } from '../api';
 import type { Me } from '../auth';
@@ -9,9 +9,11 @@ import { ListFooter } from './ListFooter';
 import {
   APPLICATION_LABEL,
   applicationTone,
+  statusOutcome,
   type ApplicantRow,
   type ApplicationStatus,
   type ManagedJob,
+  type StatusResult,
 } from './types';
 
 const REVIEW_STATUSES: ApplicationStatus[] = ['submitted', 'reviewing', 'shortlisted', 'interview', 'offered', 'hired', 'rejected'];
@@ -24,6 +26,7 @@ interface ApplicationDetail {
     created_at: string;
     status_changed_at: string;
     has_cv: boolean;
+    has_portal_cv: boolean;
     cv_name: string | null;
     cv_size: number | null;
   };
@@ -31,7 +34,7 @@ interface ApplicationDetail {
   profile: Profile;
 }
 
-export function Applicants({ job, me, onBack }: { job: ManagedJob; me: Me; onBack: () => void }) {
+export function Applicants({ job, me, go, onBack }: { job: ManagedJob; me: Me; go: (to: string) => void; onBack: () => void }) {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
@@ -74,7 +77,7 @@ export function Applicants({ job, me, onBack }: { job: ManagedJob; me: Me; onBac
                   <span className="job-item-meta">
                     <span className={applicationTone(a.status)}>{APPLICATION_LABEL[a.status]}</span>
                     <span className="num">Sent {dateLabel(a.created_at)}</span>
-                    {a.has_cv && <span>CV attached</span>}
+                    {(a.has_cv || a.has_portal_cv) && <span>CV attached</span>}
                   </span>
                 </button>
               </li>
@@ -86,7 +89,7 @@ export function Applicants({ job, me, onBack }: { job: ManagedJob; me: Me; onBac
           {open === null ? (
             <section className="panel panel-pad"><Empty icon={Inbox} title="Choose an applicant">Their profile, note and CV appear here.</Empty></section>
           ) : (
-            <ApplicationView key={open} id={open} me={me} onBack={() => setOpen(null)} onChanged={list.reload} />
+            <ApplicationView key={open} id={open} me={me} go={go} onBack={() => setOpen(null)} onChanged={list.reload} />
           )}
         </div>
       </div>
@@ -94,7 +97,7 @@ export function Applicants({ job, me, onBack }: { job: ManagedJob; me: Me; onBac
   );
 }
 
-function ApplicationView({ id, me, onBack, onChanged }: { id: number; me: Me; onBack: () => void; onChanged: () => void }) {
+function ApplicationView({ id, me, go, onBack, onChanged }: { id: number; me: Me; go: (to: string) => void; onBack: () => void; onChanged: () => void }) {
   const load = useLoad(`application:${id}`, () => apiGet<ApplicationDetail>(`/api/applications/${id}`));
   const [status, setStatus] = useState<ApplicationStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,9 +113,9 @@ function ApplicationView({ id, me, onBack, onChanged }: { id: number; me: Me; on
     setBusy(true);
     setMessage(null);
     try {
-      await apiPatch(`/api/applications/${id}/status`, { status: next }, me.csrf_token);
+      const result = await apiPatch<StatusResult>(`/api/applications/${id}/status`, { status: next }, me.csrf_token);
       setStatus(next);
-      setMessage({ tone: 'ok', text: `Status set to ${APPLICATION_LABEL[next]}. The applicant sees it on their Jobs page.` });
+      setMessage({ tone: 'ok', text: statusOutcome(next, result) });
       onChanged();
     } catch (failure) {
       setMessage({ tone: 'error', text: errorText(failure) });
@@ -138,15 +141,21 @@ function ApplicationView({ id, me, onBack, onChanged }: { id: number; me: Me; on
         <span className="label">Note</span>
         <p className="prose">{application.note ?? <span className="muted">No note.</span>}</p>
       </div>
-      {application.has_cv ? (
+      {application.has_cv && (
         <div>
           <a className="btn btn-small" href={`/api/applications/${id}/cv`} download>
             <Download size={15} aria-hidden="true" /> {application.cv_name ?? 'CV'}
           </a>
         </div>
-      ) : (
-        <p className="small muted">No CV attached.</p>
       )}
+      {application.has_portal_cv && (
+        <div>
+          <button type="button" className="btn btn-small" onClick={() => go(`/application-cv/${id}`)}>
+            <FileText size={15} aria-hidden="true" /> CV from the CV builder
+          </button>
+        </div>
+      )}
+      {!application.has_cv && !application.has_portal_cv && <p className="small muted">No CV attached.</p>}
       {withdrawn ? (
         <Notice tone="warn">The applicant withdrew this application.</Notice>
       ) : (

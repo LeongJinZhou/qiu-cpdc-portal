@@ -69,11 +69,17 @@ final class JobsController
         $today = self::today($app, $user);
         $store = new PdfStore($app->storageDir, PdfStore::CV);
         $file = $req->file('cv');
+        // part A: cv_source "portal" sends a frozen copy of the CV builder CV instead of a PDF.
+        $portal = ($form['cv_source'] ?? 'upload') === 'portal';
+        if ($portal && $file !== null) {
+            throw ApiError::validation('cv_source', 'Choose the CV builder CV or a PDF, not both.');
+        }
+        $snapshot = $portal ? (new CvSnapshot($app->pdo()))->capture($user) : null;
         $cv = $file === null
             ? null
             : $store->keep($file, $app->settings($user['organisation_id'])->int('upload_pdf_max_bytes'), 'cv');
         try {
-            $service->apply($user, $jobId, $today, $note === '' ? null : $note, $cv);
+            $service->apply($user, $jobId, $today, $note === '' ? null : $note, $cv, $snapshot);
         } catch (\Throwable $e) {
             $store->delete($cv['key'] ?? null);
             throw $e;

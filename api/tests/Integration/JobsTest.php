@@ -59,11 +59,14 @@ final class JobsTest extends ModuleTestCase
         $this->assertArrayNotHasKey('cv_file', $detail['application']);
         $this->assertSame(200, $this->send('GET', '/api/applications/' . $application['id'] . '/cv')->status);
         $moved = $this->setStatus($application['id'], 'shortlisted');
-        $this->assertSame(204, $moved->status, $moved->body);
+        $this->assertSame(200, $moved->status, $moved->body);
         $actions = $this->sql(
             "SELECT action FROM audit_log WHERE target = 'application:{$application['id']}' ORDER BY id"
         )->fetchAll(\PDO::FETCH_COLUMN);
-        $this->assertSame(['application.view', 'application.cv_download', 'application.status'], $actions);
+        $this->assertSame(
+            ['application.view', 'application.cv_download', 'application.status', 'application.status_email'],
+            $actions
+        );
 
         $this->signInAs('student', 'student');
         $mine = $this->body($this->send('GET', '/api/applications/mine'))['items'];
@@ -176,7 +179,7 @@ final class JobsTest extends ModuleTestCase
 
         $this->signInAs('admin', 'admin');
         $this->assertError($this->setStatus($a, 'reviewing'), 409, 'WITHDRAWN');
-        $this->assertSame(204, $this->setStatus($b, 'hired')->status);
+        $this->assertSame(200, $this->setStatus($b, 'hired')->status);
         $this->assertError($this->setStatus($b, 'withdrawn'), 400, 'VALIDATION');
 
         $this->signInAs('student', 'student');

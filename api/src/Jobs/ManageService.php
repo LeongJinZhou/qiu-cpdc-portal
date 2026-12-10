@@ -8,6 +8,7 @@ use Cpdc\Audit\Audit;
 use Cpdc\Db\Transaction;
 use Cpdc\Http\ApiError;
 use Cpdc\Http\Paginator;
+use Cpdc\Placement\FromHire;
 use PDO;
 
 /**
@@ -259,6 +260,7 @@ final class ManageService
         $count->execute($args);
         $stmt = $this->pdo->prepare(
             'SELECT a.id, a.status, a.created_at, a.status_changed_at, (a.cv_file IS NOT NULL) AS has_cv,'
+            . ' (a.cv_snapshot_json IS NOT NULL) AS has_portal_cv,'
             . ' u.id AS user_id, u.display_name, u.picture_url, u.role, p.programme, p.faculty, u.department,'
             . ' l.profile_url AS linkedin_url'
             . ' FROM job_application a JOIN `user` u ON u.id = a.user_id'
@@ -272,6 +274,7 @@ final class ManageService
             'created_at' => (string) $r['created_at'],
             'status_changed_at' => (string) $r['status_changed_at'],
             'has_cv' => (bool) $r['has_cv'],
+            'has_portal_cv' => (bool) $r['has_portal_cv'],
             'user_id' => (int) $r['user_id'],
             'display_name' => (string) $r['display_name'],
             'picture_url' => $r['picture_url'],
@@ -285,11 +288,13 @@ final class ManageService
     }
 
     /** @return array{id: int, job_id: int, user_id: int, note: string|null, status: string, created_at: string,
-     *     status_changed_at: string, cv_file: string|null, cv_name: string|null, cv_size: int|null} */
+     *     status_changed_at: string, cv_file: string|null, cv_name: string|null, cv_size: int|null,
+     *     has_portal_cv: bool} */
     public function application(int $org, int $id): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, job_id, user_id, note, status, created_at, status_changed_at, cv_file, cv_name, cv_size'
+            'SELECT id, job_id, user_id, note, status, created_at, status_changed_at, cv_file, cv_name, cv_size,'
+            . ' (cv_snapshot_json IS NOT NULL) AS has_portal_cv'
             . ' FROM job_application WHERE id = ? AND organisation_id = ?'
         );
         $stmt->execute([$id, $org]);
@@ -309,23 +314,33 @@ final class ManageService
             'cv_file' => $row['cv_file'],
             'cv_name' => $row['cv_name'],
             'cv_size' => $row['cv_size'] === null ? null : (int) $row['cv_size'],
+            'has_portal_cv' => (bool) $row['has_portal_cv'],
         ];
     }
 
-    /** @param User $actor */
-    public function setStatus(array $actor, int $id, string $status): void
+    /**
+     * Moves an application to a new status. Hiring a student into an internship job also gives them a draft
+     * placement when they have none (Placement\FromHire), in the same transaction.
+     *
+     * @param User $actor
+     * @param string $today the organisation's date, for the draft placement
+     * @return array{changed: bool, placement: 'created'|'exists'|'none'} placement: what the hire did to the
+     *     student's placement
+     */
+    public function setStatus(array $actor, int $id, string $status, string $today): array
     {
-        Transaction::run($this->pdo, function () use ($actor, $id, $status): void {
+        return Transaction::run($this->pdo, function () use ($actor, $id, $status, $today): array {
             $stmt = $this->pdo->prepare(
-                'SELECT status FROM job_application WHERE id = ? AND organisation_id = ? FOR UPDATE'
+                'SELECT status, user_id, job_id FROM job_application WHERE id = ? AND organisation_id = ? FOR UPDATE'
             );
             $stmt->execute([$id, $actor['organisation_id']]);
-            $from = $stmt->fetchColumn();
-            if ($from === false) {
+            $current = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($current)) {
                 throw new ApiError(404, 'NOT_FOUND', 'Not found.');
             }
+            $from = (string) $current['status'];
             if ($from === $status) {
-                return;
+                return ['changed' => false, 'placement' => 'none'];
             }
             if (!ApplicationStatus::managerMaySet((string) $from, $status)) {
                 throw new ApiError(409, 'WITHDRAWN', 'The applicant withdrew this application.');
@@ -338,7 +353,44 @@ final class ManageService
                 'from' => $from,
                 'to' => $status,
             ]);
+
+            return ['changed' => true, 'placement' => $status === 'hired'
+                ? $this->placementForHire($actor, (int) $current['user_id'], (int) $current['job_id'], $today)
+                : 'none'];
         });
+    }
+
+    /**
+     * @param User $actor
+     * @return 'created'|'exists'|'none'
+     */
+    private function placementForHire(array $actor, int $studentId, int $jobId, string $today): string
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT j.job_type, j.duration_months, e.name FROM job_posting j JOIN employer e ON e.id = j.employer_id'
+            . ' WHERE j.id = ? AND j.organisation_id = ?'
+        );
+        $stmt->execute([$jobId, $actor['organisation_id']]);
+        $job = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($job) || $job['job_type'] !== 'internship') {
+            return 'none';
+        }
+        $internshipId = FromHire::ensure(
+            $this->pdo,
+            $actor['organisation_id'],
+            $studentId,
+            (string) $job['name'],
+            $job['duration_months'] === null ? null : (int) $job['duration_months'],
+            $today
+        );
+        if ($internshipId === null) {
+            return 'exists';
+        }
+        Audit::log($this->pdo, $actor, 'placement.draft_from_hire', 'internship:' . $internshipId, [
+            'job' => $jobId,
+        ]);
+
+        return 'created';
     }
 
     private function requireEmployer(int $org, int $id): void

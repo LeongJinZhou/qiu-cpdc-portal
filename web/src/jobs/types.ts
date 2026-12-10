@@ -40,6 +40,24 @@ export function applicationTone(status: ApplicationStatus): string {
   return 'badge';
 }
 
+/** What PATCH /api/applications/{id}/status answers: whether it changed, the placement a hire made, the email. */
+export interface StatusResult {
+  changed: boolean;
+  placement: 'created' | 'exists' | 'none';
+  emailed: boolean;
+}
+
+/** One plain message for CPDC about what a status change did besides saving it. */
+export function statusOutcome(next: ApplicationStatus, result: StatusResult): string {
+  const parts = [`Status set to ${APPLICATION_LABEL[next]}.`];
+  if (result.changed) {
+    parts.push(result.emailed ? 'The applicant was emailed.' : 'The applicant could not be emailed; they see it on their Jobs page.');
+  }
+  if (result.placement === 'created') parts.push('A draft placement was started for the student, who completes it.');
+  if (result.placement === 'exists') parts.push('The student already has an internship, so no placement was started.');
+  return parts.join(' ');
+}
+
 export interface SkillNeed {
   area_id: number;
   name: string;
@@ -116,6 +134,8 @@ export interface MyApplication {
   created_at: string;
   note: string | null;
   cv_name: string | null;
+  /** The application carries a frozen copy of the CV builder CV (opens at /application-cv/{id}). */
+  has_portal_cv: boolean;
 }
 
 export interface JobDetail extends Omit<JobSummary, 'my_status'>, JobExtras {
@@ -176,6 +196,7 @@ export interface ApplicantRow {
   created_at: string;
   status_changed_at: string;
   has_cv: boolean;
+  has_portal_cv: boolean;
   user_id: number;
   display_name: string;
   picture_url: string | null;

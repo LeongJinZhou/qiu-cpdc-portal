@@ -13,6 +13,17 @@ final class ApplicationStatus
     /** Statuses CPDC may set. */
     public const REVIEW = ['submitted', 'reviewing', 'shortlisted', 'interview', 'offered', 'hired', 'rejected'];
     public const ALL = [...self::REVIEW, 'withdrawn'];
+    /** The words the portal uses for each status (web/src/jobs/types.ts APPLICATION_LABEL). */
+    public const LABEL = [
+        'submitted' => 'Sent',
+        'reviewing' => 'Being reviewed',
+        'shortlisted' => 'Shortlisted',
+        'interview' => 'Interview',
+        'offered' => 'Offer made',
+        'hired' => 'Hired',
+        'rejected' => 'Not selected',
+        'withdrawn' => 'Withdrawn',
+    ];
     private const DECIDED = ['hired', 'rejected', 'withdrawn'];
 
     public static function managerMaySet(string $from, string $to): bool

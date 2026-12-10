@@ -114,10 +114,17 @@ final class JobService
      * @param User $user
      * @param array{key: string, name: string, size: int}|null $cv an already stored PDF; the caller deletes it if
      *     this throws
+     * @param string|null $snapshot the portal CV as JSON (CvSnapshot::capture), instead of a PDF
      */
-    public function apply(array $user, int $jobId, string $today, ?string $note, ?array $cv): int
-    {
-        return Transaction::run($this->pdo, function () use ($user, $jobId, $today, $note, $cv): int {
+    public function apply(
+        array $user,
+        int $jobId,
+        string $today,
+        ?string $note,
+        ?array $cv,
+        ?string $snapshot = null
+    ): int {
+        return Transaction::run($this->pdo, function () use ($user, $jobId, $today, $note, $cv, $snapshot): int {
             $stmt = $this->pdo->prepare(
                 'SELECT j.status, j.closing_date, e.active FROM job_posting j JOIN employer e ON e.id = j.employer_id'
                 // LOCK IN SHARE MODE, not FOR SHARE: MariaDB (Exabytes) knows only this spelling, MySQL 8 both.
@@ -133,11 +140,12 @@ final class JobService
             }
             try {
                 $this->pdo->prepare(
-                    'INSERT INTO job_application (organisation_id, job_id, user_id, note, cv_file, cv_name, cv_size)'
-                    . ' VALUES (?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO job_application (organisation_id, job_id, user_id, note, cv_file, cv_name, cv_size,'
+                    . ' cv_snapshot_json, cv_snapshot_at)'
+                    . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, UTC_TIMESTAMP(3)))'
                 )->execute([
                     $user['organisation_id'], $jobId, $user['id'], $note, $cv['key'] ?? null, $cv['name'] ?? null,
-                    $cv['size'] ?? null,
+                    $cv['size'] ?? null, $snapshot, $snapshot,
                 ]);
             } catch (\PDOException $e) {
                 if (($e->errorInfo[1] ?? null) === 1062) { // duplicate key only, not other constraint errors
@@ -158,6 +166,7 @@ final class JobService
     {
         $stmt = $this->pdo->prepare(
             'SELECT a.id, a.job_id, a.status, a.status_changed_at, a.created_at, a.note, a.cv_name,'
+            . ' (a.cv_snapshot_json IS NOT NULL) AS has_portal_cv,'
             . ' j.title, j.job_type, j.closing_date, e.name AS employer_name'
             . ' FROM job_application a JOIN job_posting j ON j.id = a.job_id JOIN employer e ON e.id = j.employer_id'
             . ' WHERE a.user_id = ? AND a.organisation_id = ? AND (? IS NULL OR a.id = ?)'
@@ -177,6 +186,7 @@ final class JobService
             'created_at' => (string) $r['created_at'],
             'note' => $r['note'],
             'cv_name' => $r['cv_name'],
+            'has_portal_cv' => (bool) $r['has_portal_cv'],
         ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 

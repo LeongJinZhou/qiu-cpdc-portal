@@ -1,8 +1,8 @@
 // One job for a student or graduate: what it is, who offers it, the skills it asks for, and applying.
-import { ArrowLeft, Building2, CheckCircle2, ExternalLink, Gauge, MapPin, Send } from 'lucide-react';
-import { useState, type FormEvent, type MouseEvent } from 'react';
+import { ArrowLeft, Building2, CheckCircle2, ExternalLink, FileText, Gauge, MapPin, Send } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { JobFacts } from './JobFacts';
-import { apiGet, apiPostForm, apiWrite, useLoad } from '../api';
+import { ApiFailure, apiGet, apiPostForm, apiWrite, useLoad } from '../api';
 import type { Me } from '../auth';
 import { LevelPips } from '../skills/LevelPips';
 import { LoadError, Notice, SkeletonLines, Spinner, errorText } from '../ui/parts';
@@ -17,15 +17,18 @@ export function JobView({
   onBack,
   onApplied,
   onCompare,
+  go,
 }: {
   id: number;
   me: Me;
   onBack: () => void;
   onApplied: () => void;
   onCompare?: () => void;
+  go: (to: string) => void;
 }) {
   const load = useLoad(`job:${id}`, () => apiGet<JobDetail>(`/api/jobs/${id}`));
   const [fresh, setFresh] = useState<JobDetail | null>(null);
+  const [justApplied, setJustApplied] = useState(false);
   const job = fresh ?? load.data;
 
   if (load.error && !job) {
@@ -60,9 +63,9 @@ export function JobView({
       <JobFacts job={job} />
 
       {job.my_application ? (
-        <ApplicationState job={job} csrf={me.csrf_token} onChanged={(next) => { setFresh(next); onApplied(); }} />
+        <ApplicationState job={job} csrf={me.csrf_token} focusOnMount={justApplied} go={go} onChanged={(next) => { setFresh(next); onApplied(); }} />
       ) : job.open ? (
-        <ApplyForm job={job} csrf={me.csrf_token} onDone={(next) => { setFresh(next); onApplied(); }} />
+        <ApplyForm job={job} csrf={me.csrf_token} go={go} onDone={(next) => { setJustApplied(true); setFresh(next); onApplied(); }} />
       ) : (
         <Notice tone="warn">This job no longer takes applications.</Notice>
       )}
@@ -123,20 +126,40 @@ function BackButton({ onBack }: { onBack: () => void }) {
   );
 }
 
-function ApplyForm({ job, csrf, onDone }: { job: JobDetail; csrf: string; onDone: (job: JobDetail) => void }) {
+type CvSource = 'portal' | 'upload';
+// A new object per failure, so the focus moves to the message again when the same error comes twice.
+type ApplyError = { text: string; needsCv: boolean };
+
+function ApplyForm({
+  job,
+  csrf,
+  onDone,
+  go,
+}: {
+  job: JobDetail;
+  csrf: string;
+  onDone: (job: JobDetail) => void;
+  go: (to: string) => void;
+}) {
   const [note, setNote] = useState('');
+  const [source, setSource] = useState<CvSource>('upload');
   const [cv, setCv] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApplyError | null>(null);
+  const statusBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) statusBox.current?.focus();
+  }, [error]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      onDone(await apiPostForm<JobDetail>(`/api/jobs/${job.id}/apply`, { note: note.trim(), cv }, csrf));
+      const fields = { note: note.trim(), cv_source: source, cv: source === 'upload' ? cv : null };
+      onDone(await apiPostForm<JobDetail>(`/api/jobs/${job.id}/apply`, fields, csrf));
     } catch (failure) {
-      setError(errorText(failure));
+      setError({ text: errorText(failure), needsCv: failure instanceof ApiFailure && failure.code === 'CV_NOT_SAVED' });
     } finally {
       setBusy(false);
     }
@@ -158,8 +181,33 @@ function ApplyForm({ job, csrf, onDone }: { job: JobDetail; csrf: string; onDone
         />
         <span className="hint num">{note.length} / 2000</span>
       </div>
-      <PdfPicker label="CV (optional)" hint="PDF, up to 5 MB." file={cv} onChange={setCv} />
-      {error && <Notice tone="error">{error}</Notice>}
+      <fieldset className="cv-source">
+        <legend className="label">CV (optional)</legend>
+        <label className="cv-source-option">
+          <input type="radio" name="cv-source" checked={source === 'portal'} onChange={() => setSource('portal')} />
+          <span>
+            Use my CV from the CV builder
+            <span className="hint">CPDC gets a copy of it as it is today. Later edits do not change it.</span>
+          </span>
+        </label>
+        <label className="cv-source-option">
+          <input type="radio" name="cv-source" checked={source === 'upload'} onChange={() => setSource('upload')} />
+          <span>Upload a PDF</span>
+        </label>
+      </fieldset>
+      {source === 'upload' && <PdfPicker label="PDF file" hint="PDF, up to 5 MB." file={cv} onChange={setCv} />}
+      {error && (
+        <div ref={statusBox} tabIndex={-1} className="apply-status">
+          <Notice tone="error">
+            {error.text}
+            {error.needsCv && (
+              <div className="apply-status-action">
+                <button type="button" className="btn btn-small" onClick={() => go('/cv')}>Open the CV builder</button>
+              </div>
+            )}
+          </Notice>
+        </div>
+      )}
       <div className="row">
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? <Spinner /> : <Send size={16} aria-hidden="true" />} Send application
@@ -169,11 +217,28 @@ function ApplyForm({ job, csrf, onDone }: { job: JobDetail; csrf: string; onDone
   );
 }
 
-function ApplicationState({ job, csrf, onChanged }: { job: JobDetail; csrf: string; onChanged: (job: JobDetail) => void }) {
+function ApplicationState({
+  job,
+  csrf,
+  focusOnMount,
+  go,
+  onChanged,
+}: {
+  job: JobDetail;
+  csrf: string;
+  /** True right after sending: the success box takes the focus so a screen reader hears it. */
+  focusOnMount: boolean;
+  go: (to: string) => void;
+  onChanged: (job: JobDetail) => void;
+}) {
   const application = job.my_application;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusOnMount) box.current?.focus();
+  }, [focusOnMount]);
   if (!application) return null;
   const canWithdraw = !['hired', 'rejected', 'withdrawn'].includes(application.status);
 
@@ -192,7 +257,7 @@ function ApplicationState({ job, csrf, onChanged }: { job: JobDetail; csrf: stri
   }
 
   return (
-    <section className="applied" aria-labelledby="applied-h" aria-live="polite">
+    <section ref={box} tabIndex={-1} className="applied" aria-labelledby="applied-h" aria-live="polite">
       <CheckCircle2 size={22} aria-hidden="true" />
       <div className="stack" style={{ gap: 8 }}>
         <h3 id="applied-h">
@@ -200,8 +265,15 @@ function ApplicationState({ job, csrf, onChanged }: { job: JobDetail; csrf: stri
         </h3>
         <p className="small muted">
           Sent {dateLabel(application.created_at)}
-          {application.cv_name ? ` with ${application.cv_name}` : ', no CV attached'}. CPDC updates the status here.
+          {application.has_portal_cv ? ' with your CV builder CV' : application.cv_name ? ` with ${application.cv_name}` : ', no CV attached'}. CPDC updates the status here and emails you.
         </p>
+        {application.has_portal_cv && (
+          <div>
+            <button type="button" className="btn btn-small" onClick={() => go(`/application-cv/${application.id}`)}>
+              <FileText size={15} aria-hidden="true" /> View the CV I sent
+            </button>
+          </div>
+        )}
         {error && <Notice tone="error">{error}</Notice>}
         {canWithdraw && !confirming && (
           <div><button type="button" className="btn btn-small" onClick={() => setConfirming(true)}>Withdraw application</button></div>

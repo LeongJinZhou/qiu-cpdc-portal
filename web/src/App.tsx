@@ -19,6 +19,7 @@ import { TITLES_2A } from './logbook/nav2a';
 import { publicPage2a, signedInPage2a } from './logbook/pages2a';
 // ---- slice 2a: end ----
 // --- slice 2b (start) ---
+import { ApplicationCv } from './jobs/ApplicationCv'; // part A
 import { JobsPage } from './jobs/JobsPage';
 import { ManageJobs } from './jobs/ManageJobs';
 import { LearningPage } from './learning/LearningPage';
@@ -159,7 +160,11 @@ export function App() {
   const personId = /^\/people\/(\d+)$/.exec(path)?.[1];
   // A menu path, exactly (two-part paths such as /surveys/manage are menu items of their own).
   const page = personId && can(me, 'people.view') ? '/people/:id' : allowed.includes(path) ? path : null;
-  if (page === null && path !== home) {
+  // part A: the portal CV sent with an application (the API decides who may read it)
+  const applicationCv = /^\/application-cv\/(\d+)$/.exec(path)?.[1];
+  const applicationCvNav = can(me, 'jobs.manage') ? '/employers' : can(me, 'jobs.browse') ? '/jobs' : null;
+  const showApplicationCv = applicationCv !== undefined && applicationCvNav !== null;
+  if (page === null && path !== home && !showApplicationCv) {
     window.history.replaceState({}, '', home);
     queueMicrotask(() => setPath(home));
   }
@@ -171,6 +176,14 @@ export function App() {
       setPath('/login');
     });
   };
+
+  if (showApplicationCv) {
+    return (
+      <Shell me={me} path={applicationCvNav} go={go} onSignOut={handleSignOut}>
+        <ApplicationCv id={Number(applicationCv)} back={applicationCvNav} go={go} />
+      </Shell>
+    );
+  }
 
   return (
     <Shell me={me} path={page === '/people/:id' ? '/people' : path} go={go} onSignOut={handleSignOut}>
@@ -186,7 +199,7 @@ export function App() {
       {page === '/jobs' && <JobsPage me={me} go={go} />}
       {page === '/skills' && <SkillsPage me={me} />}
       {page === '/learning' && <LearningPage me={me} />}
-      {page === '/employers' && <ManageJobs me={me} />}
+      {page === '/employers' && <ManageJobs me={me} go={go} />}{/* part A: go opens a portal CV */}
       {page === '/learning-checks' && <LearningReview me={me} />}
       {/* --- slice 2b (end) --- */}
       {/* slice 3a (workshops, CV, career path) */}
