@@ -1,7 +1,8 @@
 // A table that scrolls sideways must be reachable and named for keyboard and screen-reader users: it gets tabindex 0,
 // role "region" and an aria-label while (and only while) it really overflows. Tables are marked `.table-wrap`; the
 // label is the table's own aria-label, else the heading of its section, else the nearest heading above it.
-const SCROLL_MARK = 'data-scroll-region';
+// Marks an aria-label this file wrote, so only that label is taken off again; a label a developer wrote stays.
+const LABEL_MARK = 'data-scroll-label';
 
 /** The name for a scrolling table wrapper. */
 export function regionLabel(el: Element): string {
@@ -30,15 +31,19 @@ export function syncScrollRegions(root: ParentNode): void {
     if (scrolls) {
       el.tabIndex = 0;
       el.setAttribute('role', 'region');
-      if (!el.hasAttribute('aria-label') || el.hasAttribute(SCROLL_MARK)) {
+      if (!el.hasAttribute('aria-label') || el.hasAttribute(LABEL_MARK)) {
         el.setAttribute('aria-label', regionLabel(el));
-        el.setAttribute(SCROLL_MARK, '');
+        el.setAttribute(LABEL_MARK, '');
       }
-    } else if (el.hasAttribute(SCROLL_MARK) || el.getAttribute('tabindex') === '0') {
-      el.removeAttribute('tabindex');
-      el.removeAttribute('role');
-      el.removeAttribute('aria-label');
-      el.removeAttribute(SCROLL_MARK);
+    } else {
+      if (el.hasAttribute(LABEL_MARK)) {
+        el.removeAttribute('aria-label');
+        el.removeAttribute(LABEL_MARK);
+      }
+      if (el.getAttribute('tabindex') === '0') {
+        el.removeAttribute('tabindex');
+        el.removeAttribute('role');
+      }
     }
   });
 }

@@ -182,7 +182,7 @@ export function App() {
   if (showApplicationCv) {
     return (
       <Shell me={me} path={applicationCvNav} go={go} onSignOut={handleSignOut}>
-        <ApplicationCv id={Number(applicationCv)} back={applicationCvNav} go={go} />
+        <ApplicationCv key={applicationCv} id={Number(applicationCv)} back={applicationCvNav} go={go} />
       </Shell>
     );
   }

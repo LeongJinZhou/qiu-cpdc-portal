@@ -32,9 +32,9 @@ export function AnalyticsPage({ me, go }: { me: Me; go: (to: string) => void }) 
   };
 
   return (
-    <>
+    <div className="print-report">
       <PrintHeader title="Career readiness management report" detail={filterSummary(filters)} />
-      <PageHead title="Analytics" actions={<PrintButton label="Print management report" />}>
+      <PageHead title="Analytics" noPrint actions={<PrintButton label="Print management report" />}>
         Career readiness, internships, jobs and alumni outcomes across QIU, counted on the server from what students,
         alumni and CPDC record here.
       </PageHead>
@@ -78,7 +78,7 @@ export function AnalyticsPage({ me, go }: { me: Me; go: (to: string) => void }) 
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 

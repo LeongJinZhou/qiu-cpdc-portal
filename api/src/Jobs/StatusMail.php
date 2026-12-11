@@ -66,12 +66,29 @@ final class StatusMail
                 $reason = 'send_failed';
             }
         }
-        Audit::log($this->pdo, $actor, 'application.status_email', 'application:' . $applicationId, [
-            'status' => $status,
-            'sent' => $reason === null,
-        ] + ($reason === null ? [] : ['reason' => $reason]));
+        // The result of the send is settled here, before the audit: an audit that fails cannot unsay a sent email.
+        $sent = $reason === null;
+        self::audit($this->pdo, $actor, $applicationId, $status, $reason);
 
-        return $reason === null;
+        return $sent;
+    }
+
+    /**
+     * Records whether the email went. A failure to write the record is logged and goes no further.
+     *
+     * @param User $actor
+     * @param string|null $reason null when the email was sent
+     */
+    public static function audit(PDO $pdo, array $actor, int $applicationId, string $status, ?string $reason): void
+    {
+        try {
+            Audit::log($pdo, $actor, 'application.status_email', 'application:' . $applicationId, [
+                'status' => $status,
+                'sent' => $reason === null,
+            ] + ($reason === null ? [] : ['reason' => $reason]));
+        } catch (\Throwable $e) {
+            error_log('application status mail audit failed (' . $e::class . ')');
+        }
     }
 
     /** @param array<string, mixed> $row */

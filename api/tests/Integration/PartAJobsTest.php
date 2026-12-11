@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cpdc\Tests\Integration;
 
+use Cpdc\Jobs\StatusMail;
 use Cpdc\Logbook\Mail\LogMailer;
 use Cpdc\Logbook\Mail\Mailers;
 
@@ -195,6 +196,96 @@ final class PartAJobsTest extends ModuleTestCase
         $this->assertStringContainsString('send_failed', (string) $audit);
     }
 
+    public function testAnAuditFailureAfterASuccessfulSendStillReportsEmailed(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $job = $this->openJob();
+        $this->signInAs('student', 'student');
+        $id = (int) $this->body($this->upload("/api/jobs/$job/apply", []))['my_application']['id'];
+
+        // An actor id that is no account: the audit row is refused (foreign key), the email has already gone.
+        $mailer = new LogMailer(Mailers::logFile($this->storage));
+        $mail = new StatusMail($this->pdo, $mailer, self::APP_URL);
+        $this->assertTrue($mail->notify(['id' => 99999999, 'organisation_id' => 1], $id, 'interview'));
+        $this->assertCount(1, $this->mails());
+    }
+
+    public function testAMailerThatCannotBeBuiltIsAuditedAsNotSent(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $job = $this->openJob();
+        $this->signInAs('student', 'student');
+        $id = (int) $this->body($this->upload("/api/jobs/$job/apply", []))['my_application']['id'];
+        $this->signInAs('admin', 'admin');
+
+        $before = getenv('MAIL_DRIVER');
+        putenv('MAIL_DRIVER=bogus');
+        try {
+            $result = $this->body($this->setStatus($id, 'shortlisted'));
+        } finally {
+            putenv($before === false ? 'MAIL_DRIVER' : 'MAIL_DRIVER=' . $before);
+        }
+        $this->assertTrue($result['changed']);
+        $this->assertFalse($result['emailed']);
+        $audit = (string) $this->sql("SELECT meta_json FROM audit_log WHERE action = 'application.status_email'")
+            ->fetchColumn();
+        $this->assertStringContainsString('"sent": false', $audit);
+        $this->assertStringContainsString('send_failed', $audit);
+    }
+
+    public function testAnUnsubmittedEmptyDraftPlacementIsUpdatedToTheNewHire(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $first = $this->openJob('First Intern');
+        $this->pdo->exec("UPDATE job_posting SET duration_months = 3 WHERE id = $first");
+        $second = $this->openJob('Second Intern');
+        $this->pdo->exec("UPDATE job_posting SET duration_months = 2 WHERE id = $second");
+        $secondEmployer = (int) $this->sql("SELECT employer_id FROM job_posting WHERE id = $second")->fetchColumn();
+        $studentId = $this->signInAs('student', 'student');
+        $a = (int) $this->body($this->upload("/api/jobs/$first/apply", []))['my_application']['id'];
+        $b = (int) $this->body($this->upload("/api/jobs/$second/apply", []))['my_application']['id'];
+
+        $this->signInAs('admin', 'admin');
+        $this->assertSame('created', $this->body($this->setStatus($a, 'hired'))['placement']);
+        $this->assertSame('created', $this->body($this->setStatus($b, 'hired'))['placement'], 'the draft is replaced');
+        $row = $this->sql("SELECT employer_id, company FROM internship WHERE student_id = $studentId")
+            ->fetch(\PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $this->assertSame(
+            [$secondEmployer, 'Fake Employer Second Intern'],
+            [(int) $row['employer_id'], $row['company']]
+        );
+        $this->assertSame(1, $this->internships($studentId));
+
+        // A submitted placement stays as it is.
+        $this->pdo->exec(
+            "UPDATE internship SET placement_submitted_at = UTC_TIMESTAMP(3) WHERE student_id = $studentId"
+        );
+        $third = $this->openJob('Third Intern');
+        $this->signInAs('student', 'student');
+        $c = (int) $this->body($this->upload("/api/jobs/$third/apply", []))['my_application']['id'];
+        $this->signInAs('admin', 'admin');
+        $this->assertSame('exists', $this->body($this->setStatus($c, 'hired'))['placement']);
+        $this->assertSame('Fake Employer Second Intern', $this->sql(
+            "SELECT company FROM internship WHERE student_id = $studentId"
+        )->fetchColumn());
+    }
+
+    public function testTheJobAndTheEarlierApplicationAreCheckedBeforeTheCvIsRead(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $job = $this->openJob('Early Checks');
+        $closed = $this->openJob('Closed Early');
+        $this->pdo->exec("UPDATE job_posting SET status = 'closed' WHERE id = $closed");
+        $this->signInAs('student', 'student');
+        // The CV builder CV was never saved: the closed job is still the first thing the student hears.
+        $this->assertError($this->upload("/api/jobs/$closed/apply", ['cv_source' => 'portal']), 409, 'JOB_CLOSED');
+        $this->assertError($this->upload('/api/jobs/999999/apply', ['cv_source' => 'portal']), 404, 'NOT_FOUND');
+
+        $this->assertSame(201, $this->upload("/api/jobs/$job/apply", [])->status);
+        $this->assertError($this->upload("/api/jobs/$job/apply", ['cv_source' => 'portal']), 409, 'ALREADY_APPLIED');
+    }
+
     public function testHiringIntoAnInternshipJobGivesTheStudentADraftPlacement(): void
     {
         $this->signInAs('admin', 'admin');
@@ -266,6 +357,10 @@ final class PartAJobsTest extends ModuleTestCase
 
         $this->signInAs('admin', 'admin');
         $this->assertSame('created', $this->body($this->setStatus($a, 'hired'))['placement']);
+        // The student submitted the draft: a later hire leaves it alone.
+        $this->pdo->exec(
+            "UPDATE internship SET placement_submitted_at = UTC_TIMESTAMP(3) WHERE student_id = $studentId"
+        );
         $this->assertSame('exists', $this->body($this->setStatus($b, 'hired'))['placement']);
         $companies = $this->sql("SELECT company FROM internship WHERE student_id = $studentId")
             ->fetchAll(\PDO::FETCH_COLUMN);

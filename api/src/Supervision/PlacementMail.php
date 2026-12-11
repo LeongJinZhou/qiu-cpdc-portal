@@ -172,7 +172,11 @@ final class PlacementMail
         } catch (\Throwable $e) {
             $this->failed++;
             error_log("placement mail: one email for alumnus $alumnusId not sent (" . $e::class . ')');
-            $reminders->rest($alumnusId, $claim);
+            try {
+                $reminders->rest($alumnusId, $claim);
+            } catch (\Throwable $restFailure) { // the run goes on to the next alumnus; no address in the log
+                error_log("placement mail: the rest of alumnus $alumnusId was not saved (" . $restFailure::class . ')');
+            }
         }
     }
 

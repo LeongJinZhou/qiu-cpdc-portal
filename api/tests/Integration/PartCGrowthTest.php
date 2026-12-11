@@ -196,6 +196,44 @@ final class PartCGrowthTest extends ModuleTestCase
         $this->assertSame(['CV clinic'], array_column($theirs[(string) $communication]['upcoming'], 'title'));
     }
 
+    public function testOnlyAttendanceOfAPublishedWorkshopWithAnRsvpThatStandsCountsAsAttended(): void
+    {
+        $communication = $this->area('Communication');
+        $this->signInAs('admin', 'admin');
+        $kept = $this->workshop([$communication], 'Kept clinic');
+        $rsvpCancelled = $this->workshop([$communication], 'Withdrawn clinic', '2027-01-17T10:00');
+        $workshopCancelled = $this->workshop([$communication], 'Cancelled clinic', '2027-01-18T10:00');
+        $student = $this->signInAs('student', 'student');
+        foreach ([$kept, $rsvpCancelled, $workshopCancelled] as $workshop) {
+            $this->assertSame(200, $this->json('POST', "/api/workshops/$workshop/rsvp")->status);
+        }
+        $this->pdo->exec('UPDATE workshop_rsvp SET checked_in_at = UTC_TIMESTAMP(3) WHERE user_id = ' . $student);
+        $this->pdo->exec("UPDATE workshop_rsvp SET status = 'cancelled' WHERE workshop_id = $rsvpCancelled");
+        $this->pdo->exec("UPDATE workshop SET status = 'cancelled' WHERE id = $workshopCancelled");
+
+        $growth = $this->body($this->send('GET', '/api/skills'))['growth'];
+        $this->assertSame(['Kept clinic'], array_column($growth[(string) $communication]['attended'], 'title'));
+    }
+
+    public function testTheProgrammeOfAPathMatchesTheProfileDespiteSpacesAtTheEnds(): void
+    {
+        $communication = $this->area('Communication');
+        $this->signInAs('admin', 'admin');
+        $this->json('POST', '/api/career-paths', [
+            'programme' => 'Bachelor of Fake Studies', 'title' => 'Analyst', 'skills' => [], 'steps' => [
+                ['title' => 'Join a society', 'skill_area_ids' => [$communication]],
+            ],
+        ]);
+        $student = $this->signInAs('student', 'student');
+        $this->json('PUT', '/api/profile', ['fields' => ['programme' => 'Bachelor of Fake Studies']]);
+        $this->pdo->prepare('UPDATE career_profile SET programme = ? WHERE user_id = ?')
+            ->execute(['  Bachelor of Fake Studies ', $student]);
+        $this->pdo->exec("UPDATE career_path SET programme = ' Bachelor of Fake Studies  '");
+
+        $growth = $this->body($this->send('GET', '/api/skills'))['growth'];
+        $this->assertSame(['Join a society'], array_column($growth[(string) $communication]['steps'], 'title'));
+    }
+
     public function testCareerPathStepsShowTheirSkillAreas(): void
     {
         $communication = $this->area('Communication');
@@ -243,6 +281,38 @@ final class PartCGrowthTest extends ModuleTestCase
         $other = $this->workshop([]);
         $tag = $edit + ['skill_area_ids' => [$communication]];
         $this->refused('PUT', "/api/workshops/$other", $tag, 400, 'VALIDATION');
+    }
+
+    public function testARetiredAreaCannotBeNewlyAskedForByAJobButStaysOnTheJobThatHasIt(): void
+    {
+        $communication = $this->area('Communication');
+        $teamwork = $this->area('Teamwork');
+        $this->signInAs('admin', 'admin');
+        $job = $this->openJob('Has It', '2030-12-31', [['area_id' => $communication, 'level' => 2]]);
+        $this->json('PATCH', "/api/skills/manage/$communication", ['retired' => true]);
+        $employer = (int) $this->body($this->json('POST', '/api/employers', ['name' => 'Fake Skills Co']))['id'];
+        $base = ['employer_id' => $employer, 'title' => 'T', 'job_type' => 'internship', 'location' => 'Ipoh',
+            'closing_date' => '2030-12-31', 'description' => 'D'];
+
+        $kept = $this->json('PUT', "/api/jobs/manage/$job", $base + ['skills' => [
+            ['area_id' => $communication, 'level' => 3], ['area_id' => $teamwork, 'level' => 1],
+        ]]);
+        $this->assertSame(204, $kept->status, $kept->body);
+        $this->refused('POST', '/api/jobs/manage', $base + ['skills' => [
+            ['area_id' => $communication, 'level' => 3],
+        ]], 400, 'VALIDATION');
+        $other = $this->openJob('Has None');
+        $this->refused('PUT', "/api/jobs/manage/$other", $base + ['skills' => [
+            ['area_id' => $communication, 'level' => 3],
+        ]], 400, 'VALIDATION');
+    }
+
+    public function testASkillAreaNameIsUniqueAndItsDuplicateAnswers400(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $this->refused('POST', '/api/skills/manage', ['name' => 'teamwork', 'description' => ''], 400, 'VALIDATION');
+        $id = $this->area('Leadership');
+        $this->refused('PUT', "/api/skills/manage/$id", ['name' => 'Teamwork', 'description' => ''], 400, 'VALIDATION');
     }
 
     // ---- interview practice from an application ----

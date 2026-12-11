@@ -21,6 +21,8 @@ final class ImageCheck
     private const MAX_SIDE = 6000;
     private const MAX_PIXELS = 12_000_000;
     private const BYTES_PER_PIXEL = 5;
+    /** Memory left for the rest of the request (the response, the database) while GD holds the picture. */
+    private const HEADROOM = 16 * 1048576;
 
     /** @return array{mime: string, ext: string, path: string, type: int} */
     public static function check(?UploadedFile $file, int $maxBytes): array
@@ -47,8 +49,13 @@ final class ImageCheck
         if ($info[0] * $info[1] > self::MAX_PIXELS) {
             throw new ApiError(413, 'IMAGE_TOO_LARGE', 'The image must be at most 12 megapixels.');
         }
-        // A JPEG may be turned upright first (ImageScrub), and imagerotate holds two decoded copies for a moment.
-        self::assertFitsMemory($info[0], $info[1], self::availableMemory(), $info[2] === IMAGETYPE_JPEG ? 2 : 1);
+        // A JPEG that must be turned upright (ImageScrub) holds two decoded copies for a moment in imagerotate.
+        self::assertFitsMemory(
+            $info[0],
+            $info[1],
+            self::availableMemory(),
+            self::copiesNeeded($info[2], $file->path)
+        );
 
         return self::TYPES[$info[2]] + ['path' => $file->path, 'type' => $info[2]];
     }
@@ -82,14 +89,26 @@ final class ImageCheck
             default => 1,
         };
 
-        return (int) $m[1] * $factor;
+        $digits = ltrim($m[1], '0');
+        // Zero is no usable limit, and a number that does not fit an int would wrap: both count as none.
+        if ($digits === '' || strlen($digits) > 18 || (int) $digits > intdiv(PHP_INT_MAX, $factor)) {
+            return null;
+        }
+
+        return (int) $digits * $factor;
+    }
+
+    /** Decoded copies GD holds at once: a JPEG that must be turned upright (EXIF orientation not 1) holds two. */
+    public static function copiesNeeded(int $type, string $path): int
+    {
+        return $type === IMAGETYPE_JPEG && ImageScrub::jpegOrientation($path) !== 1 ? 2 : 1;
     }
 
     private static function availableMemory(): ?int
     {
         $limit = self::memoryLimitBytes((string) ini_get('memory_limit'));
 
-        return $limit === null ? null : max(0, $limit - memory_get_usage());
+        return $limit === null ? null : max(0, $limit - memory_get_usage(true) - self::HEADROOM);
     }
 
     /** A new random stored name: 32 hex characters and the extension of the checked type. */

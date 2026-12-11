@@ -9,6 +9,7 @@ import { stateForPostcode } from './postcode';
 import {
   MALAYSIAN_STATES,
   REASON_LABEL,
+  employerAfterUse,
   monthName,
   type ChangeReason,
   type EmployerChoice,
@@ -127,7 +128,7 @@ export function PlacementForm({
     setDraft((d) => ({
       ...d,
       company: c.company,
-      employer_id: null,
+      employer_id: employerAfterUse(d.employer_id, d.company, c.company),
       business_nature: c.business_nature && businessNatures.includes(c.business_nature) ? c.business_nature : d.business_nature,
       company_address_1: c.company_address_1 ?? '',
       company_address_2: c.company_address_2 ?? '',

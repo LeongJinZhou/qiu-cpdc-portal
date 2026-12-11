@@ -33,6 +33,14 @@ export interface SessionSummary {
   average: number | null;
 }
 
+/** The session id of "?session=<id>": only a positive whole number (digits only, within a safe integer). */
+export function sessionFromSearch(search: string): number | null {
+  const raw = new URLSearchParams(search).get('session');
+  if (raw === null || !/^[0-9]+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 export interface Status {
   ready: boolean;
   used_today: number;

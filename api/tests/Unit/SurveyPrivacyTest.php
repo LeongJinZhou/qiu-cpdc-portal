@@ -51,6 +51,34 @@ final class SurveyPrivacyTest extends TestCase
         $this->assertSame(array_fill(0, 5, false), array_column($masked, 'small'));
     }
 
+    public function testTheGroupIncludesTheFacultySoAFacultyBOutlierIsMasked(): void
+    {
+        $in = static fn (string $faculty, int $n): array => array_fill(
+            0,
+            $n,
+            ['faculty' => $faculty, 'programme' => 'X', 'semester' => 3]
+        );
+        $masked = SurveyPrivacy::mask([...$in('Faculty A', 4), ...$in('Faculty B', 1)]);
+
+        $b = $masked[4];
+        $this->assertSame(['Small group', null, true], [$b['programme'], $b['semester'], $b['small']]);
+        $this->assertSame(array_fill(0, 5, true), array_column($masked, 'small'));
+    }
+
+    public function testTwoPlusThreeHiddenRowsInOneFacultyKeepTheFacultyVisible(): void
+    {
+        $rows = [];
+        foreach ([['Tiny One', 2], ['Tiny Two', 3]] as [$programme, $count]) {
+            for ($i = 0; $i < $count; $i++) {
+                $rows[] = ['faculty' => 'Faculty A', 'programme' => $programme, 'semester' => 1];
+            }
+        }
+        $masked = SurveyPrivacy::mask($rows);
+
+        $this->assertSame(array_fill(0, 5, 'Faculty A'), array_column($masked, 'faculty'));
+        $this->assertSame(array_fill(0, 5, 'Small group'), array_column($masked, 'programme'));
+    }
+
     public function testNothingToMaskAndOtherFieldsSurvive(): void
     {
         $this->assertSame([], SurveyPrivacy::mask([]));

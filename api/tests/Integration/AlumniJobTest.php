@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cpdc\Tests\Integration;
 
+use Cpdc\Alumni\JobReminders;
 use Cpdc\Logbook\Mail\LogMailer;
 use Cpdc\Logbook\Mail\Mailer;
 use Cpdc\Logbook\Mail\Mailers;
@@ -126,6 +127,32 @@ final class AlumniJobTest extends HttpTestCase
         $this->assertSame('Fake Offer Sdn Bhd', $this->profile($id)['current_company']);
         $this->assertSame(1, $this->countRows("SELECT COUNT(*) FROM job_confirmation WHERE user_id = $id"));
         $this->assertSame(1, $this->auditRows());
+    }
+
+    public function testMergingARegistrationIntoAnExistingAlumnusRecordsNoNewJob(): void
+    {
+        $id = $this->student('student', true);
+        $this->convert($id);
+        // Forget what the conversion recorded, so a second recording would show.
+        $this->pdo->exec("DELETE FROM job_confirmation WHERE user_id = $id");
+        $this->pdo->exec(
+            "UPDATE career_profile SET employment_status = 'unknown', current_company = NULL WHERE user_id = $id"
+        );
+        $audits = $this->auditRows();
+
+        $this->jar = [];
+        $this->signIn('linkedin', 'nolink', ['mode' => 'signin']);
+        $this->json('POST', '/api/graduates/registration', [
+            'matric_no' => 'FAKE-S-0001', 'programme' => 'Bachelor of Fake Studies', 'graduation_year' => 2027,
+        ]);
+        $this->signInAs('admin', 'admin');
+        $reg = $this->body($this->send('GET', '/api/registrations'))['items'][0];
+        $approved = $this->json('POST', '/api/registrations/' . $reg['id'] . '/approve', []);
+        $this->assertSame(200, $approved->status, $approved->body);
+        $this->assertTrue($this->body($approved)['merged']);
+
+        $this->assertSame(0, $this->countRows("SELECT COUNT(*) FROM job_confirmation WHERE user_id = $id"));
+        $this->assertSame($audits, $this->auditRows());
     }
 
     public function testTheEmployerNameIsUsedWhenThePlacementIsLinked(): void
@@ -360,6 +387,54 @@ final class AlumniJobTest extends HttpTestCase
         );
         $this->now += self::DAY + 60;
         $this->assertSame(['sent' => 0, 'failed' => 1], $this->sweep(1, $refuses), 'tried again after the rest');
+    }
+
+    public function testAnOverlappingSweepHonoursTheRestUnderTheRowLock(): void
+    {
+        $id = $this->alumnus('resting@example.test');
+        $reminders = new JobReminders($this->pdo, 1, $this->now, 180, 30);
+        $this->pdo->prepare('UPDATE career_profile SET job_reminder_failed_at = ? WHERE user_id = ?')
+            ->execute([$this->ago(0), $id]);
+        $this->assertNull(
+            $reminders->claim($id, self::APP_URL),
+            'a sweep that read the list before the failure must not retry the address'
+        );
+        $this->assertNull(
+            $this->sql("SELECT job_reminder_sent_at FROM career_profile WHERE user_id = $id")->fetchColumn()
+        );
+
+        $this->now += self::DAY + 60;
+        $later = new JobReminders($this->pdo, 1, $this->now, 180, 30);
+        $this->assertNotNull($later->claim($id, self::APP_URL), 'the rest is over after a day');
+    }
+
+    public function testARefusedRepeatReminderPutsBackTheOldMarkAndRests(): void
+    {
+        $previous = $this->ago(40);
+        $id = $this->alumnus('bad@example.test', null, $previous);
+        $refuses = new class () implements Mailer {
+            public function send(string $to, string $subject, string $text): void
+            {
+                throw new \RuntimeException('refused');
+            }
+        };
+        $this->assertSame(['sent' => 0, 'failed' => 1], $this->sweep(5, $refuses));
+        $row = $this->sql(
+            "SELECT job_reminder_sent_at, job_reminder_failed_at FROM career_profile WHERE user_id = $id"
+        )->fetch(\PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $this->assertSame($previous . '.000', $row['job_reminder_sent_at'], 'the earlier one stays the last sent');
+        $this->assertSame(gmdate('Y-m-d H:i:s', $this->now) . '.000', $row['job_reminder_failed_at']);
+        $this->assertSame(['sent' => 0, 'failed' => 0], $this->sweep(5, $refuses), 'resting for a day');
+    }
+
+    public function testABlankPersonalAddressFallsBackToTheAccountAddress(): void
+    {
+        $id = $this->insertUser('account@example.test', 'alumni');
+        $this->pdo->prepare('INSERT INTO career_profile (user_id, organisation_id, personal_email) VALUES (?, 1, ?)')
+            ->execute([$id, '    ']);
+        $this->assertSame(['sent' => 1, 'failed' => 0], $this->sweep());
+        $this->assertSame(['account@example.test'], array_column($this->mails(), 'to'));
     }
 
     public function testTheOneInternshipRunRightAfterAPlacementSaveSendsNoAlumniReminder(): void

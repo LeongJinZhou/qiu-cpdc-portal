@@ -44,12 +44,39 @@ final class SkillRequirements
         if ($ids !== [] && count(self::knownAreas($this->pdo, $org, $ids)) !== count($ids)) {
             throw ApiError::validation('skills', 'Choose skill areas from the list.');
         }
+        $this->assertNoneNewlyRetired($org, $jobId, $ids);
         $this->pdo->prepare('DELETE FROM job_skill WHERE job_id = ?')->execute([$jobId]);
         $insert = $this->pdo->prepare(
             'INSERT INTO job_skill (job_id, area_id, organisation_id, level) VALUES (?, ?, ?, ?)'
         );
         foreach ($skills as $skill) {
             $insert->execute([$jobId, $skill['area_id'], $org, $skill['level']]);
+        }
+    }
+
+    /**
+     * A retired area cannot be newly asked for; one the job already has may stay.
+     *
+     * @param list<int> $ids
+     */
+    private function assertNoneNewlyRetired(int $org, int $jobId, array $ids): void
+    {
+        if ($ids === []) {
+            return;
+        }
+        $has = $this->pdo->prepare('SELECT area_id FROM job_skill WHERE job_id = ?');
+        $has->execute([$jobId]);
+        $added = array_values(array_diff($ids, array_map(intval(...), $has->fetchAll(PDO::FETCH_COLUMN))));
+        if ($added === []) {
+            return;
+        }
+        $marks = implode(', ', array_fill(0, count($added), '?'));
+        $active = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM skill_area WHERE organisation_id = ? AND retired_at IS NULL AND id IN ($marks)"
+        );
+        $active->execute([$org, ...$added]);
+        if ((int) $active->fetchColumn() !== count($added)) {
+            throw ApiError::validation('skills', 'Choose skill areas from the list.');
         }
     }
 

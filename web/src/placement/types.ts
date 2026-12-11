@@ -206,6 +206,15 @@ export function allowanceLabel(rm: number | string | null | undefined): string {
   return `RM ${value.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * The employer link after picking an earlier intern's company: it stays when that company is the linked employer's
+ * own name (ignoring case and spaces; while linked, the company field holds the employer's name), else it is cleared.
+ */
+export function employerAfterUse(employerId: number | null, linkedName: string, pickedCompany: string): number | null {
+  const same = linkedName.trim().toLowerCase() === pickedCompany.trim().toLowerCase();
+  return employerId !== null && same ? employerId : null;
+}
+
 /** A change log value as text for people: yes/no for the HR flag, a dash for empty. */
 export function changeValue(field: keyof PlacementFields, value: string | number | null): string {
   if (value === null || value === '') return '-';

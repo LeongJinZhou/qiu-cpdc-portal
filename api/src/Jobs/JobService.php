@@ -111,6 +111,33 @@ final class JobService
     }
 
     /**
+     * The cheap refusals of apply(), read first so a student is never asked for a saved CV for a job that is closed
+     * or already applied for. apply() checks the same again inside its transaction.
+     *
+     * @param User $user
+     * @throws ApiError 404 no such job, 409 JOB_CLOSED, 409 ALREADY_APPLIED
+     */
+    public function assertCanApply(array $user, int $jobId, string $today): void
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT j.status, j.closing_date, e.active,'
+            . ' (SELECT COUNT(*) FROM job_application a WHERE a.job_id = j.id AND a.user_id = ?) AS applied'
+            . ' FROM job_posting j JOIN employer e ON e.id = j.employer_id WHERE j.id = ? AND j.organisation_id = ?'
+        );
+        $stmt->execute([$user['id'], $jobId, $user['organisation_id']]);
+        $job = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($job)) {
+            throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+        }
+        if (!self::isOpen($job, $today)) {
+            throw new ApiError(409, 'JOB_CLOSED', 'This job no longer takes applications.');
+        }
+        if ((int) $job['applied'] > 0) {
+            throw new ApiError(409, 'ALREADY_APPLIED', 'You have already applied for this job.');
+        }
+    }
+
+    /**
      * @param User $user
      * @param array{key: string, name: string, size: int}|null $cv an already stored PDF; the caller deletes it if
      *     this throws

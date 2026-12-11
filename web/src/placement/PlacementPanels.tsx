@@ -66,7 +66,9 @@ export function SurveyPanel({ me, mine, onSaved }: { me: Me; mine: MyPlacement; 
         <h2 id="sv-h">Internship satisfaction survey</h2>
         <p className="small muted">For CPDC and future interns. Answer at the end of your internship at {company}.</p>
       </div>
-      {closed && mine.survey?.opens_on ? (
+      {mine.placement === null ? (
+        <Notice tone="info">Send your placement details first. The survey is for the internship you send there.</Notice>
+      ) : closed && mine.survey?.opens_on ? (
         <Notice tone="info">
           The survey opens on {dayLabel(mine.survey.opens_on)}, the last day of your internship. Come back then to tell CPDC how it went.
         </Notice>

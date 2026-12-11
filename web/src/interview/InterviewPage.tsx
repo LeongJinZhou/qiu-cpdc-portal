@@ -7,14 +7,14 @@ import { dateLabel } from '../profile/types';
 import { PageHead } from '../shell/Shell';
 import { Empty, LoadError, Notice, SkeletonLines, Spinner, errorText } from '../ui/parts';
 import { PracticeSession } from './PracticeSession';
-import type { Session, SessionSummary, Status } from './types';
+import { sessionFromSearch, type Session, type SessionSummary, type Status } from './types';
 import './interview.css';
 
 export function InterviewPage({ me }: { me: Me }) {
   const status = useLoad('interview-status', () => apiGet<Status>('/api/interview/status'));
   const sessions = useLoad('interview-sessions', () => apiGet<{ items: SessionSummary[] }>('/api/interview/sessions'));
   // A session started from a job ("Practise for this interview") arrives as ?session=<id>.
-  const [open, setOpen] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('session')) || null);
+  const [open, setOpen] = useState<number | null>(() => sessionFromSearch(window.location.search));
 
   if (status.error && !status.data) {
     return (

@@ -119,9 +119,15 @@ final class RegistrationService
      */
     private function mergeInto(array $admin, int $pendingId, int $studentId, ?string $faculty): void
     {
-        $role = $this->pdo->prepare('SELECT role FROM `user` WHERE id = ? FOR UPDATE');
-        $role->execute([$studentId]);
-        $wasAlumnus = $role->fetchColumn() === 'alumni';
+        // Lock the row and read its role now: it may have changed since the registration was matched to it.
+        $role = $this->pdo->prepare(
+            "SELECT role FROM `user` WHERE id = ? AND organisation_id = ? AND role IN ('student', 'alumni') FOR UPDATE"
+        );
+        $role->execute([$studentId, $admin['organisation_id']]);
+        $lockedRole = $role->fetchColumn();
+        if ($lockedRole === false) {
+            throw new ApiError(409, 'MATCH_CHANGED', 'The matched student changed. Open the registration again.');
+        }
         $this->pdo->prepare('DELETE FROM linkedin_account WHERE user_id = ?')->execute([$studentId]);
         $this->pdo->prepare('UPDATE linkedin_account SET user_id = ? WHERE user_id = ?')
             ->execute([$studentId, $pendingId]);
@@ -139,7 +145,7 @@ final class RegistrationService
         )->execute([$pendingId, $faculty, $studentId]);
         $this->pdo->prepare('UPDATE graduate_registration SET user_id = NULL WHERE user_id = ?')->execute([$pendingId]);
         $this->pdo->prepare("DELETE FROM `user` WHERE id = ? AND role = 'pending'")->execute([$pendingId]);
-        if (!$wasAlumnus) {
+        if ($lockedRole === 'student') {
             InternshipJob::record($this->pdo, $admin, $studentId); // offered a job by the internship company
         }
     }

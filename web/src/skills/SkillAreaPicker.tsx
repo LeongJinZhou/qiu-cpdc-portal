@@ -4,6 +4,9 @@ import { apiGet, useLoad } from '../api';
 import type { SkillArea } from './types';
 import './skills.css';
 
+/** The most skill areas one workshop or career-path step may have (the server refuses more). */
+export const MAX_AREAS = 50;
+
 export function SkillAreaPicker({
   idPrefix,
   legend,
@@ -21,6 +24,7 @@ export function SkillAreaPicker({
   const load = useLoad('skill-areas', () => apiGet<{ areas: SkillArea[] }>('/api/skills/areas'));
   const active = load.data?.areas ?? [];
   const retired = current.filter((c) => !active.some((a) => a.id === c.id));
+  const full = selected.length >= MAX_AREAS;
 
   if (load.error) {
     return <p className="small muted" role="alert">The skill areas could not load. {' '}<button type="button" className="link-button" onClick={load.reload}>Try again</button></p>;
@@ -37,6 +41,7 @@ export function SkillAreaPicker({
                   id={`${idPrefix}-${area.id}`}
                   type="checkbox"
                   checked={selected.includes(area.id)}
+                  disabled={full && !selected.includes(area.id)}
                   onChange={(e) => onChange(e.target.checked ? [...selected, area.id] : selected.filter((id) => id !== area.id))}
                 />
                 <span>{area.name}{area.retired ? ' (retired)' : ''}</span>
@@ -45,6 +50,7 @@ export function SkillAreaPicker({
           ))}
         </ul>
       )}
+      {full && <p className="small muted">You can choose at most {MAX_AREAS} skill areas. Untick one to choose another.</p>}
     </fieldset>
   );
 }

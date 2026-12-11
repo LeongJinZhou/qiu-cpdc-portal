@@ -190,6 +190,29 @@ final class PlacementEmployerTest extends HttpTestCase
         $this->assertNull($this->employerOf($id));
     }
 
+    public function testASaveThatKeepsTheEmployerIdKeepsTheLinkWhenTheCompanyIsTheEmployersCurrentName(): void
+    {
+        $employer = $this->employer('Fake Acme Berhad');
+        $id = $this->signInAs('student');
+        $this->savePlacement(['company' => 'Fake Acme Berhad', 'employer_id' => $employer]);
+        $this->pdo->prepare('UPDATE employer SET name = ? WHERE id = ?')->execute(['Fake Acme Group', $employer]);
+
+        // The student picks the renamed employer again: the old text differs, the employer's name matches.
+        $mine = $this->savePlacement(['company' => '  fake ACME group ', 'employer_id' => $employer,
+            'change_reason' => 'correction']);
+        $this->assertSame($employer, $mine['placement']['employer_id']);
+        $this->assertSame('Fake Acme Group', $mine['placement']['company'], 'the employer\'s own spelling');
+        $this->assertSame($employer, $this->employerOf($id));
+
+        // Saved again with the same typed case: the stored spelling already matches, so no history row is added.
+        $logs = $this->countRows('SELECT COUNT(*) FROM internship_change_log');
+        $this->savePlacement(['company' => 'FAKE ACME GROUP', 'employer_id' => $employer,
+            'change_reason' => 'correction']);
+        $this->assertSame($logs, $this->countRows('SELECT COUNT(*) FROM internship_change_log'));
+        $this->assertSame('Fake Acme Group', $this->sql("SELECT company FROM internship WHERE student_id = $id")
+            ->fetchColumn());
+    }
+
     public function testATypedNameStaysTextAndABadEmployerIsRefused(): void
     {
         $other = $this->insertOrganisation('Fake Other University');
@@ -296,6 +319,23 @@ final class PlacementEmployerTest extends HttpTestCase
         $this->refused('POST', '/api/placements/link-employer', $many, 400, 'VALIDATION');
         $this->refused('POST', '/api/placements/link-employer', ['extra' => 1] + $body, 400, 'VALIDATION');
         $this->refused('POST', '/api/placements/link-employer', ['companies' => ['Zed Trading']], 400, 'VALIDATION');
+        $this->assertSame(0, $this->linkAudits());
+    }
+
+    public function testCpdcCannotLinkToAClosedEmployer(): void
+    {
+        $closed = $this->employer('Fake Closed Co', 1, false);
+        $id = $this->signInAs('student');
+        $this->savePlacement(['company' => 'Zed Trading']);
+        $this->signInAs('admin', 'admin');
+        $this->refused(
+            'POST',
+            '/api/placements/link-employer',
+            ['employer_id' => $closed, 'companies' => ['Zed Trading']],
+            404,
+            'NOT_FOUND'
+        );
+        $this->assertNull($this->employerOf($id));
         $this->assertSame(0, $this->linkAudits());
     }
 

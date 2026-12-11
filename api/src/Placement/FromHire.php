@@ -10,7 +10,8 @@ use PDO;
  * A student hired into an internship job gets a draft placement, so the form is half done: the company is the
  * employer, the dates run from today for the job's length (six months when the job names none), the supervisor is
  * empty and the placement is not submitted. The student completes and submits it. A student who already has an
- * internship keeps it untouched.
+ * internship keeps it untouched, except an earlier draft that was never submitted and has no logbook entries: that
+ * one moves to the new employer, company and dates.
  *
  * Runs inside the caller's transaction (the status change), so the hire and the draft commit together.
  */
@@ -20,7 +21,7 @@ final class FromHire
 
     /**
      * @param string $today the organisation's date, YYYY-MM-DD
-     * @return int|null the new internship id, or null when the student already has an internship
+     * @return int|null the new (or updated draft) internship id, or null when the student already has one
      */
     public static function ensure(
         PDO $pdo,
@@ -31,14 +32,31 @@ final class FromHire
         ?int $durationMonths,
         string $today
     ): ?int {
-        $stmt = $pdo->prepare('SELECT id FROM internship WHERE student_id = ? AND organisation_id = ? FOR UPDATE');
+        $stmt = $pdo->prepare(
+            'SELECT id, placement_submitted_at,'
+            . ' (SELECT COUNT(*) FROM logbook_entry l WHERE l.internship_id = internship.id) AS entries'
+            . ' FROM internship WHERE student_id = ? AND organisation_id = ? FOR UPDATE'
+        );
         $stmt->execute([$studentId, $org]);
-        if ($stmt->fetchColumn() !== false) {
-            return null;
-        }
+        $existing = $stmt->fetch(PDO::FETCH_ASSOC);
         $start = new \DateTimeImmutable($today, new \DateTimeZone('UTC'));
         $months = $durationMonths !== null && $durationMonths > 0 ? $durationMonths : self::DEFAULT_MONTHS;
         $end = self::endDate($start, $months);
+        if (is_array($existing)) {
+            // An earlier hire's draft the student never submitted and never wrote a logbook in: this hire replaces it.
+            if ($existing['placement_submitted_at'] !== null || (int) $existing['entries'] > 0) {
+                return null;
+            }
+            $pdo->prepare(
+                'UPDATE internship SET employer_id = ?, company = ?, start_date = ?, end_date = ?,'
+                . ' updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND student_id = ?'
+            )->execute([
+                $employerId, mb_substr($company, 0, 200), $start->format('Y-m-d'), $end->format('Y-m-d'),
+                $existing['id'], $studentId,
+            ]);
+
+            return (int) $existing['id'];
+        }
         try {
             $pdo->prepare(
                 'INSERT INTO internship (organisation_id, student_id, employer_id, company, supervisor_name,'
@@ -64,6 +82,7 @@ final class FromHire
      */
     public static function endDate(\DateTimeImmutable $start, int $months): \DateTimeImmutable
     {
+        $months = max(1, $months);
         $monthStart = $start->modify('first day of this month')->modify("+$months months");
         $day = (int) $start->format('j');
         if ($day > (int) $monthStart->format('t')) {

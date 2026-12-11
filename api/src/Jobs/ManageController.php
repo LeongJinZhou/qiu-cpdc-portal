@@ -140,8 +140,9 @@ final class ManageController
             try {
                 $emailed = (new StatusMail($app->pdo(), Mailers::fromEnv($app->storageDir), $app->appUrl))
                     ->notify($admin, $id, $status);
-            } catch (\Throwable $e) {
+            } catch (\Throwable $e) { // the mailer could not be built (or the lookup failed): nothing was sent
                 error_log('application status mail failed (' . $e::class . ')');
+                StatusMail::audit($app->pdo(), $admin, $id, $status, 'send_failed');
             }
         }
 

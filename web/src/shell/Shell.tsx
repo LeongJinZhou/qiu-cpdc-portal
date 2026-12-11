@@ -185,9 +185,10 @@ export function Shell({
   );
 }
 
-export function PageHead({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
+/** noPrint: the head stays off paper, for a page that prints its own heading (so the printout has one h1). */
+export function PageHead({ title, children, actions, noPrint = false }: { title: string; children?: ReactNode; actions?: ReactNode; noPrint?: boolean }) {
   return (
-    <div className="page-head">
+    <div className={noPrint ? 'page-head no-print' : 'page-head'}>
       <div>
         <h1>{title}</h1>
         {children && <p>{children}</p>}

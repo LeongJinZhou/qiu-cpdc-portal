@@ -1,7 +1,7 @@
 // CPDC: merge the company names students typed into an employer of the list. Satisfaction results and the CSV
 // exports then count every spelling together. Nothing a student typed is changed.
 import { Link2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { apiGet, apiWrite, useLoad } from '../api';
 import { Empty, errorText, LoadError, Notice, SkeletonLines, Spinner } from '../ui/parts';
 import type { EmployerChoice, UnlinkedCompany } from './types';
@@ -11,6 +11,11 @@ const MAX_NAMES = 100;
 
 /** The key the server groups by: lowercased and trimmed. */
 const keyOf = (name: string) => name.trim().toLowerCase();
+
+/** Enter in a filter (or a tick box) must not link anything: only the button does. */
+function noEnterSubmit(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+}
 
 function useDebounced(value: string): string {
   const [out, setOut] = useState(value);
@@ -50,6 +55,7 @@ export function LinkEmployer({ csrf, onLinked }: { csrf: string; onLinked: () =>
       const done = await apiWrite<{ linked: number }>('POST', '/api/placements/link-employer', { employer_id: employer.id, companies: [...selected.values()] }, csrf);
       setMessage({ tone: 'ok', text: `${done.linked} ${done.linked === 1 ? 'placement is' : 'placements are'} now linked to ${employer.name}.` });
       setSelected(new Map());
+      setEmployer(null);
       unlinked.reload();
       onLinked();
     } catch (failure) {
@@ -60,7 +66,7 @@ export function LinkEmployer({ csrf, onLinked }: { csrf: string; onLinked: () =>
   }
 
   return (
-    <form className="pl-link stack" onSubmit={link} aria-labelledby="pl-link-h">
+    <form className="pl-link stack" onSubmit={link} onKeyDown={noEnterSubmit} aria-labelledby="pl-link-h">
       <div>
         <h2 id="pl-link-h" className="pl-history-title">
           <Link2 size={17} aria-hidden="true" /> Link to employer

@@ -20,6 +20,8 @@ final class FromHireEndDateTest extends TestCase
             'month overflow in a leap year' => ['2027-08-31', 6, '2028-02-29'],
             'month overflow to a 30-day month' => ['2027-01-31', 3, '2027-04-30'],
             'the first of a month' => ['2027-03-01', 1, '2027-03-31'],
+            'zero months counts as one month' => ['2027-01-04', 0, '2027-02-03'],
+            'negative months count as one month' => ['2027-01-04', -3, '2027-02-03'],
             'a year' => ['2027-02-28', 12, '2028-02-27'],
         ];
     }

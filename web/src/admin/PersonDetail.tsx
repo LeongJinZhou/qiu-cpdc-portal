@@ -3,6 +3,7 @@
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { apiGet, apiPatch, apiWrite, useLoad } from '../api';
+import { PrintHeader } from '../analytics/PrintHeader';
 import { Person360 } from '../analytics/Person360';
 import { ROLE_LABEL, can, type Me, type Role } from '../auth';
 import { STATUS_LABEL, dateLabel, monthLabel, type Profile } from '../profile/types';
@@ -16,7 +17,8 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
   const load = useLoad(`person:${id}`, () => apiGet<Profile>(`/api/people/${id}`));
   const p = load.data;
   return (
-    <>
+    <div className="print-report">
+      {p && <PrintHeader title={`360 view: ${p.display_name}`} />}
       <a className="back-link no-print" href="/people" onClick={(e) => { e.preventDefault(); go('/people'); }}>
         <ArrowLeft size={16} aria-hidden="true" /> People
       </a>
@@ -27,7 +29,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
           <div className="profile-head">
             <Avatar name={p.display_name} src={p.picture_url} size={64} />
             <div>
-              <h1>{p.display_name}</h1>
+              <h1 className="no-print">{p.display_name}</h1>
               <div className="meta">
                 <span>{ROLE_LABEL[p.role as Role] ?? p.role}</span>
                 {p.headline && <span>{p.headline}</span>}
@@ -111,7 +113,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
           {can(me, 'analytics.view') && (p.role === 'student' || p.role === 'alumni') && <Person360 id={p.id} />}
         </>
       )}
-    </>
+    </div>
   );
 }
 

@@ -51,4 +51,17 @@ describe('scrolling tables', () => {
     syncScrollRegions(main);
     expect(wrap.getAttribute('aria-label')).toBe('Every change');
   });
+
+  it('keeps a label a developer wrote after the table is resized to fit', () => {
+    const main = page('<h2>Audit log</h2><div class="table-wrap" aria-label="Every change"></div>');
+    const wrap = main.querySelector('.table-wrap') as HTMLElement;
+    measure(wrap, 900, 400);
+    syncScrollRegions(main);
+    measure(wrap, 400, 400);
+    syncScrollRegions(main);
+    expect(wrap.getAttribute('aria-label')).toBe('Every change');
+    expect(wrap.hasAttribute('tabindex')).toBe(false);
+    expect(wrap.hasAttribute('role')).toBe(false);
+    expect(wrap.hasAttribute('data-scroll-label')).toBe(false);
+  });
 });

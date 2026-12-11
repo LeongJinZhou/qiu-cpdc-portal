@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Cpdc\Survey;
 
 /**
- * Small groups stay anonymous. A group is the people who sent a response with the same programme and semester in one
- * round. When fewer than MIN_GROUP sent one, CPDC sees "Small group" in place of the programme and semester, and of
- * the faculty too when the hidden rows of that faculty are fewer than MIN_GROUP, so a comment or a CSV row cannot
- * point to a few people. Callers also leave out ids and exact times and shuffle the order. Pure logic.
+ * Small groups stay anonymous. A group is the people who sent a response with the same faculty, programme and
+ * semester in one round. When fewer than MIN_GROUP sent one, CPDC sees "Small group" in place of the programme and
+ * semester, and of the faculty too when the hidden rows of that faculty are fewer than MIN_GROUP, so a comment or a
+ * CSV row cannot point to a few people. Callers also leave out ids and exact times and shuffle the order. Pure logic.
  */
 final class SurveyPrivacy
 {
@@ -25,12 +25,12 @@ final class SurveyPrivacy
     {
         $sizes = [];
         foreach ($rows as $row) {
-            $key = self::key($row['programme'], $row['semester']);
+            $key = self::key($row['faculty'] ?? null, $row['programme'], $row['semester']);
             $sizes[$key] = ($sizes[$key] ?? 0) + 1;
         }
 
         $masked = array_map(static function (array $row) use ($sizes): array {
-            $small = $sizes[self::key($row['programme'], $row['semester'])] < self::MIN_GROUP;
+            $small = $sizes[self::key($row['faculty'] ?? null, $row['programme'], $row['semester'])] < self::MIN_GROUP;
             if ($small) {
                 $row['programme'] = self::SMALL;
                 $row['semester'] = null;
@@ -64,8 +64,8 @@ final class SurveyPrivacy
         return mb_strtolower(trim((string) $faculty));
     }
 
-    private static function key(?string $programme, ?int $semester): string
+    private static function key(?string $faculty, ?string $programme, ?int $semester): string
     {
-        return mb_strtolower(trim((string) $programme)) . '|' . ($semester ?? '');
+        return self::facultyKey($faculty) . '|' . mb_strtolower(trim((string) $programme)) . '|' . ($semester ?? '');
     }
 }

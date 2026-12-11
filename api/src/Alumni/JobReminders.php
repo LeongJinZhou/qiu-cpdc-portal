@@ -40,7 +40,7 @@ final class JobReminders
         $stmt = $this->pdo->prepare(
             'SELECT u.id FROM `user` u LEFT JOIN career_profile p ON p.user_id = u.id'
             . " WHERE u.organisation_id = ? AND u.role = 'alumni' AND u.active = 1"
-            . " AND COALESCE(NULLIF(p.personal_email, ''), u.email, '') <> ''"
+            . " AND COALESCE(NULLIF(TRIM(p.personal_email), ''), NULLIF(TRIM(u.email), ''), '') <> ''"
             . " AND COALESCE(p.job_confirmed_at, u.alumni_since, '1970-01-01') < ?"
             . ' AND (p.job_reminder_sent_at IS NULL OR p.job_reminder_sent_at <= ?)'
             . ' AND (p.job_reminder_failed_at IS NULL OR p.job_reminder_failed_at <= ?)'
@@ -67,8 +67,9 @@ final class JobReminders
     public function claim(int $userId, string $appUrl): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT u.display_name, COALESCE(NULLIF(p.personal_email, \'\'), u.email) AS address,'
-            . ' p.job_confirmed_at, p.job_reminder_sent_at, u.alumni_since FROM `user` u'
+            'SELECT u.display_name, COALESCE(NULLIF(TRIM(p.personal_email), \'\'), NULLIF(TRIM(u.email), \'\'))'
+            . ' AS address, p.job_confirmed_at, p.job_reminder_sent_at, p.job_reminder_failed_at, u.alumni_since'
+            . ' FROM `user` u'
             . ' LEFT JOIN career_profile p ON p.user_id = u.id'
             . " WHERE u.id = ? AND u.organisation_id = ? AND u.role = 'alumni' AND u.active = 1 FOR UPDATE"
         );
@@ -108,15 +109,13 @@ final class JobReminders
     public function rest(int $userId, ?array $claim): void
     {
         $now = gmdate('Y-m-d H:i:s', $this->now);
+        // One statement: the rest and the put-back of the mark happen together or not at all. The mark is only put
+        // back while it is still the claim's own (another run may have changed it).
         $this->pdo->prepare(
             'INSERT INTO career_profile (user_id, organisation_id, job_reminder_failed_at) VALUES (?, ?, ?)'
-            . ' ON DUPLICATE KEY UPDATE job_reminder_failed_at = VALUES(job_reminder_failed_at)'
-        )->execute([$userId, $this->org, $now]);
-        if ($claim !== null) {
-            $this->pdo->prepare(
-                'UPDATE career_profile SET job_reminder_sent_at = ? WHERE user_id = ? AND job_reminder_sent_at = ?'
-            )->execute([$claim['previous'], $userId, $now]);
-        }
+            . ' ON DUPLICATE KEY UPDATE job_reminder_failed_at = VALUES(job_reminder_failed_at),'
+            . ' job_reminder_sent_at = IF(? = 1 AND job_reminder_sent_at = ?, ?, job_reminder_sent_at)'
+        )->execute([$userId, $this->org, $now, $claim === null ? 0 : 1, $now, $claim['previous'] ?? null]);
     }
 
     /** @param array<string, mixed> $row */
@@ -126,9 +125,11 @@ final class JobReminders
         $since = $row['job_confirmed_at'] ?? $row['alumni_since'];
         $confirmed = is_string($since) ? strtotime($since . ' UTC') : null;
         $reminded = is_string($row['job_reminder_sent_at']) ? strtotime($row['job_reminder_sent_at'] . ' UTC') : null;
+        $failed = is_string($row['job_reminder_failed_at']) ? strtotime($row['job_reminder_failed_at'] . ' UTC') : null;
 
         return ($confirmed === null || $confirmed < $this->now - $this->confirmDays * 86400)
-            && ($reminded === null || $reminded <= $this->now - $this->repeatDays * 86400);
+            && ($reminded === null || $reminded <= $this->now - $this->repeatDays * 86400)
+            && ($failed === null || $failed <= $this->now - self::REST_SECONDS);
     }
 
     private function ago(int $seconds): string

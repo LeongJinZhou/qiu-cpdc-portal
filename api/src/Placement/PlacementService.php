@@ -209,25 +209,45 @@ final class PlacementService
                 return $this->links->pick($org, $asked);
             }
 
-            return self::sameName($old, $new) ? ['id' => $asked, 'name' => (string) $new['company']] : null;
+            return $this->keepLink($org, $asked, $old, $new);
         }
         if ($old === null || array_key_exists('employer_id', $body) || !is_int($old['employer_id'])) {
             return null;
         }
 
-        return self::sameName($old, $new) ? ['id' => $old['employer_id'], 'name' => (string) $new['company']] : null;
+        return $this->keepLink($org, $old['employer_id'], $old, $new);
     }
 
     /**
-     * Whether the typed company is still the name of the linked employer (the old row holds the list's spelling),
-     * ignoring case and surrounding spaces. A company typed over it drops the link.
+     * The link a save keeps: the typed company is still the old company text or the linked employer's current name,
+     * ignoring case and surrounding spaces. The stored spelling is the old text, or the employer's own, so a change of
+     * case alone writes no history row. A company typed over both drops the link.
      *
      * @param array<string, mixed> $old
      * @param array<string, string|int|null> $new
+     * @return array{id: int, name: string}|null
      */
-    private static function sameName(array $old, array $new): bool
+    private function keepLink(int $org, int $employerId, array $old, array $new): ?array
     {
-        return mb_strtolower(trim((string) $old['company'])) === mb_strtolower(trim((string) $new['company']));
+        $typed = self::nameKey((string) $new['company']);
+        if (self::nameKey((string) $old['company']) === $typed) {
+            return ['id' => $employerId, 'name' => (string) $old['company']];
+        }
+        // Whatever its state: the link a placement already has stays even if CPDC closed that employer since.
+        $stmt = $this->pdo->prepare('SELECT name FROM employer WHERE id = ? AND organisation_id = ?');
+        $stmt->execute([$employerId, $org]);
+        $name = $stmt->fetchColumn();
+        if (!is_string($name)) {
+            return null;
+        }
+        $name = mb_substr($name, 0, 200);
+
+        return self::nameKey($name) === $typed ? ['id' => $employerId, 'name' => $name] : null;
+    }
+
+    private static function nameKey(string $name): string
+    {
+        return mb_strtolower(trim($name));
     }
 
     /**

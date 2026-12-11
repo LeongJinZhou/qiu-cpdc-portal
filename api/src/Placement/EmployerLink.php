@@ -104,7 +104,9 @@ final class EmployerLink
         )));
 
         return Transaction::run($this->pdo, function () use ($admin, $org, $employerId, $keys): array {
-            $employer = $this->pdo->prepare('SELECT id FROM employer WHERE id = ? AND organisation_id = ?');
+            $employer = $this->pdo->prepare(
+                'SELECT id FROM employer WHERE id = ? AND organisation_id = ? AND active = 1'
+            );
             $employer->execute([$employerId, $org]);
             if ($employer->fetchColumn() === false) {
                 throw new ApiError(404, 'NOT_FOUND', 'Not found.');

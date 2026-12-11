@@ -30,7 +30,8 @@ final class SkillGrowth
         $attended = $this->pdo->prepare(
             'SELECT l.area_id, w.id, w.title, w.starts_at FROM workshop_skill_area l'
             . ' JOIN workshop w ON w.id = l.workshop_id JOIN workshop_rsvp r ON r.workshop_id = w.id AND r.user_id = ?'
-            . ' WHERE l.organisation_id = ? AND r.checked_in_at IS NOT NULL ORDER BY w.starts_at DESC, w.id DESC'
+            . " WHERE l.organisation_id = ? AND r.checked_in_at IS NOT NULL AND r.status <> 'cancelled'"
+            . " AND w.status = 'published' ORDER BY w.starts_at DESC, w.id DESC"
         );
         $attended->execute([$user['id'], $user['organisation_id']]);
         foreach ($attended->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -53,7 +54,7 @@ final class SkillGrowth
             'SELECT l.area_id, s.id, s.title, p.title AS path_title, d.done_at FROM career_path_step_skill_area l'
             . ' JOIN career_path_step s ON s.id = l.step_id JOIN career_path p ON p.id = s.path_id'
             . ' LEFT JOIN career_path_progress d ON d.step_id = s.id AND d.user_id = ?'
-            . ' WHERE l.organisation_id = ? AND p.programme = (SELECT programme FROM career_profile'
+            . ' WHERE l.organisation_id = ? AND TRIM(p.programme) = (SELECT TRIM(programme) FROM career_profile'
             . ' WHERE user_id = ? AND organisation_id = ?) ORDER BY p.title, s.position, s.id'
         );
         $steps->execute([$user['id'], $user['organisation_id'], $user['id'], $user['organisation_id']]);

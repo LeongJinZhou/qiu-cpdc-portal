@@ -57,37 +57,46 @@ final class SkillAreaAdmin
     {
         $name = self::name($name);
 
-        return Transaction::run($this->pdo, function () use ($admin, $name, $description): int {
-            $org = $admin['organisation_id'];
-            $this->assertNameFree($org, $name, null);
-            $next = $this->pdo->prepare(
-                'SELECT COALESCE(MAX(position), 0) + 1 FROM skill_area WHERE organisation_id = ?'
-            );
-            $next->execute([$org]);
-            $this->pdo->prepare(
-                'INSERT INTO skill_area (organisation_id, name, description, position) VALUES (?, ?, ?, ?)'
-            )->execute([$org, $name, trim($description), (int) $next->fetchColumn()]);
-            $id = (int) $this->pdo->lastInsertId();
-            Audit::log($this->pdo, $admin, 'skills.area_create', "skill_area:$id", ['name' => $name]);
+        try {
+            return Transaction::run($this->pdo, function () use ($admin, $name, $description): int {
+                $org = $admin['organisation_id'];
+                $this->assertNameFree($org, $name, null);
+                $next = $this->pdo->prepare(
+                    'SELECT COALESCE(MAX(position), 0) + 1 FROM skill_area WHERE organisation_id = ?'
+                );
+                $next->execute([$org]);
+                $this->pdo->prepare(
+                    'INSERT INTO skill_area (organisation_id, name, description, position) VALUES (?, ?, ?, ?)'
+                )->execute([$org, $name, trim($description), (int) $next->fetchColumn()]);
+                $id = (int) $this->pdo->lastInsertId();
+                Audit::log($this->pdo, $admin, 'skills.area_create', "skill_area:$id", ['name' => $name]);
 
-            return $id;
-        });
+                return $id;
+            });
+        } catch (\PDOException $e) {
+            throw self::nameTaken($e); // two saves of the same name at once: the unique key refused the second
+        }
     }
 
     /** @param Admin $admin */
     public function rename(array $admin, int $id, string $name, string $description): void
     {
         $name = self::name($name);
-        Transaction::run($this->pdo, function () use ($admin, $id, $name, $description): void {
-            $org = $admin['organisation_id'];
-            $before = $this->locked($org, $id);
-            $this->assertNameFree($org, $name, $id);
-            $this->pdo->prepare('UPDATE skill_area SET name = ?, description = ? WHERE id = ? AND organisation_id = ?')
-                ->execute([$name, trim($description), $id, $org]);
-            Audit::log($this->pdo, $admin, 'skills.area_update', "skill_area:$id", [
-                'name_before' => $before['name'], 'name_after' => $name,
-            ]);
-        });
+        try {
+            Transaction::run($this->pdo, function () use ($admin, $id, $name, $description): void {
+                $org = $admin['organisation_id'];
+                $before = $this->locked($org, $id);
+                $this->assertNameFree($org, $name, $id);
+                $this->pdo->prepare(
+                    'UPDATE skill_area SET name = ?, description = ? WHERE id = ? AND organisation_id = ?'
+                )->execute([$name, trim($description), $id, $org]);
+                Audit::log($this->pdo, $admin, 'skills.area_update', "skill_area:$id", [
+                    'name_before' => $before['name'], 'name_after' => $name,
+                ]);
+            });
+        } catch (\PDOException $e) {
+            throw self::nameTaken($e);
+        }
     }
 
     /**
@@ -102,11 +111,12 @@ final class SkillAreaAdmin
             $org = $admin['organisation_id'];
             $area = $this->locked($org, $id);
             if ($retired && $area['retired_at'] === null) {
+                // Lock every active area of the organisation first, so two retirements at once cannot both pass.
                 $active = $this->pdo->prepare(
-                    'SELECT COUNT(*) FROM skill_area WHERE organisation_id = ? AND retired_at IS NULL'
+                    'SELECT id FROM skill_area WHERE organisation_id = ? AND retired_at IS NULL FOR UPDATE'
                 );
                 $active->execute([$org]);
-                if ((int) $active->fetchColumn() <= 1) {
+                if (count($active->fetchAll(PDO::FETCH_COLUMN)) <= 1) {
                     throw new ApiError(409, 'LAST_SKILL_AREA', 'Keep at least one skill area in use.');
                 }
                 $this->pdo->prepare('UPDATE skill_area SET retired_at = UTC_TIMESTAMP(3) WHERE id = ?')->execute([$id]);
@@ -162,6 +172,14 @@ final class SkillAreaAdmin
         }
 
         return $name;
+    }
+
+    /** The refusal for a duplicate-key error (SQLSTATE 23000); any other database error goes on as it is. */
+    private static function nameTaken(\PDOException $e): \Throwable
+    {
+        return (string) $e->getCode() === '23000'
+            ? ApiError::validation('name', 'A skill area with this name already exists.')
+            : $e;
     }
 
     private function assertNameFree(int $org, string $name, ?int $except): void

@@ -74,6 +74,9 @@ final class JobsController
         if ($portal && $file !== null) {
             throw ApiError::validation('cv_source', 'Choose the CV builder CV or a PDF, not both.');
         }
+        if ($portal) { // the job and an earlier application are checked before the CV is read
+            $service->assertCanApply($user, $jobId, $today);
+        }
         $snapshot = $portal ? (new CvSnapshot($app->pdo()))->capture($user) : null;
         $cv = $file === null
             ? null
