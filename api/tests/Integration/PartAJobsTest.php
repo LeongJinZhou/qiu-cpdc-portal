@@ -149,7 +149,8 @@ final class PartAJobsTest extends ModuleTestCase
         $this->assertCount(1, $meta);
         $this->assertSame("application:$id", $meta[0]['target']);
         $this->assertStringNotContainsString('@', (string) $meta[0]['meta_json']);
-        $this->assertStringContainsString('"sent": true', (string) $meta[0]['meta_json']);
+        // Read as JSON: MySQL stores JSON with spaces, MariaDB keeps the text as written.
+        $this->assertTrue(json_decode((string) $meta[0]['meta_json'], true)['sent']);
     }
 
     public function testNoEmailWhenTheStudentWithdrawsOrWhenThereIsNoAddress(): void
@@ -231,8 +232,9 @@ final class PartAJobsTest extends ModuleTestCase
         $this->assertFalse($result['emailed']);
         $audit = (string) $this->sql("SELECT meta_json FROM audit_log WHERE action = 'application.status_email'")
             ->fetchColumn();
-        $this->assertStringContainsString('"sent": false', $audit);
-        $this->assertStringContainsString('send_failed', $audit);
+        $meta = json_decode($audit, true); // JSON, not text: MySQL and MariaDB space it differently
+        $this->assertFalse($meta['sent']);
+        $this->assertSame('send_failed', $meta['reason']);
     }
 
     /**
