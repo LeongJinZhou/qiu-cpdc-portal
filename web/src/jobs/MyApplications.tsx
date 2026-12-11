@@ -48,7 +48,7 @@ export function MyApplications({ me, onOpen, go }: { me: Me; onOpen: (jobId: num
                   <td className="small num nowrap" data-label="Closes">{dayLabel(a.closing_date)}</td>
                   <td className="nowrap">
                     {a.has_portal_cv && (
-                      <button type="button" className="btn btn-small" onClick={() => go(`/application-cv/${a.id}`)} aria-label={`View the CV sent for ${a.title}`}>
+                      <button type="button" className="btn btn-small" onClick={() => go(`/application-cv/${a.id}`)} aria-label={`View CV for ${a.title}`}>
                         <FileText size={15} aria-hidden="true" /> View CV
                       </button>
                     )}

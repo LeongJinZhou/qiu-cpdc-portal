@@ -68,9 +68,11 @@ export function SurveyPanel({ me, mine, onSaved }: { me: Me; mine: MyPlacement; 
       </div>
       {mine.placement === null ? (
         <Notice tone="info">Send your placement details first. The survey is for the internship you send there.</Notice>
-      ) : closed && mine.survey?.opens_on ? (
+      ) : closed ? (
         <Notice tone="info">
-          The survey opens on {dayLabel(mine.survey.opens_on)}, the last day of your internship. Come back then to tell CPDC how it went.
+          {mine.survey?.opens_on
+            ? <>The survey opens on {dayLabel(mine.survey.opens_on)}, the last day of your internship. Come back then to tell CPDC how it went.</>
+            : <>The survey is not open yet. It opens on the last day of your internship; come back then to tell CPDC how it went.</>}
         </Notice>
       ) : (
         <SatisfactionForm company={company} saved={mine.satisfaction} csrf={me.csrf_token} onSaved={onSaved} />

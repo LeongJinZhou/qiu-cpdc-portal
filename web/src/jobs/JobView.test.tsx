@@ -41,6 +41,28 @@ describe('applying with the CV builder CV', () => {
     expect(note.value).toBe('I can start in March.');
   });
 
+  it('never flips a source the student chose when the saved-CV answer arrives late', async () => {
+    let answer: (v: { saved_at: string | null }) => void = () => undefined;
+    apiGet.mockImplementation((path: string) =>
+      path === '/api/cv' ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(job),
+    );
+    render(<JobView id={9} me={me} onBack={() => undefined} onApplied={() => undefined} go={() => undefined} />);
+    // The answer is still out: the PDF picker is showing. The student picks a PDF.
+    const input = await screen.findByLabelText('PDF file');
+    const pdf = new File(['%PDF-1.4'], 'cv.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [pdf] } });
+    await screen.findByText('cv.pdf');
+
+    answer({ saved_at: '2026-12-01T00:00:00Z' }); // a CV was saved after all
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/cv'));
+    const portal = (await screen.findByLabelText(/Use my CV from the CV builder/)) as HTMLInputElement;
+    const upload = screen.getByLabelText('Upload a PDF') as HTMLInputElement;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(upload.checked).toBe(true);
+    expect(portal.checked).toBe(false);
+    expect(screen.getByText('cv.pdf')).toBeTruthy();
+  });
+
   it('is the default when a CV was saved', async () => {
     show('2026-12-01T00:00:00Z');
     const portal = (await screen.findByLabelText(/Use my CV from the CV builder/)) as HTMLInputElement;

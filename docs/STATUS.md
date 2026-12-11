@@ -25,12 +25,11 @@
 - Render's free disk is lost on restart: uploaded CVs, certificate PDFs and project pictures vanish there. Before real
   users on Render: a persistent disk or object storage. Exabytes keeps files.
 - Supervisor emails are flagged, not checked: CPDC sees a "Personal email: check" badge on free-mail or QIU addresses.
-- Low findings left from the release review: project pictures keep EXIF data (re-encode with GD); no daily cap on
-  assessment attempts or interview session starts; three route styles across slices (one routes file per module
-  would be cleaner); duplicate date and test sign-in helpers; two h1 on /cv and /my-project; strike-through on done
-  career-path steps; no hint on the disabled "Save my rating".
+- Low findings left from earlier reviews: no daily cap on assessment attempts or interview session starts; three
+  route styles across slices (one routes file per module would be cleaner); duplicate date and test sign-in helpers;
+  two h1 on /cv and /my-project; strike-through on done career-path steps; no hint on the disabled "Save my rating".
 - Settings screen for `google_hosted_domains`, `student_employee_types`, `qiu_linkedin_page_url` (today in the DB).
-- No screen to edit skill areas; no employer self-service; no email when an application status changes.
+- No employer self-service: CPDC enters jobs and statuses; the CV sharing consent is stored but no employer sees CVs.
 - LinkedIn photo links expire after weeks: refreshed at each LinkedIn sign-in; initials shown when broken.
 - Local dev on Windows: `php -S` hangs; `tools/php-dev-server.mjs` replaces it. PHPStan's parallel workers can hang:
   `--debug` runs it serially.
@@ -39,20 +38,35 @@
   MSIC 2008's 21 sections, an assumption until CPDC sends the ACMS list. Survey support units are named as in ACMS
   (SARD, SRD, SLD, FAD, ISO): CPDC may want full names on screen.
 - Analytics reads every row on each load: fine for one university; add caching only if it gets slow.
-- Low, from the release review: yearly survey comments and CSV show faculty, programme and semester beside free
-  text, so a small programme can point to one student (hide them under 5 answers, or tell students the survey is
-  not anonymous); two first placement saves at the same moment give a 500 instead of a clear answer; a student may
-  answer the satisfaction survey before the internship ends (the home to-do only asks after).
-- From the UX review, still open: survey support units show only ACMS short names (SARD, SRD, SLD, FAD, ISO), the
-  full names are CPDC's to give; specializations stay free text (fields of study are open); low items: "Close"
-  buttons on /surveys/manage and "Start" on /assessments without the item name for screen readers, focus not moved
-  after "Send application" or a survey step, Likert labels at 10.5px, no "Clear filters" on an empty job search,
-  placement supervisor inputs not aligned. Fixed: focus ring now solid crimson (WCAG 1.4.11), /assessments no
-  longer scrolls sideways on phones, no empty Access panel for alumni, My applications as cards on phones, job
-  State from a fixed list of Malaysian states (server checked), Location renamed "City or Remote".
+- Survey support units show only ACMS short names (SARD, SRD, SLD, FAD, ISO): the founder sends the full names.
+  Specializations stay free text (fields of study are an open set).
+- Accepted low (fix round): with very detailed CPDC survey counts, a tiny group could still be narrowed down by
+  subtraction; a JPEG whose EXIF sits past the first 64 KB is saved without being turned upright;
+  `Profile/Onboarding::jobConfirmationDue` still asks a never-confirmed alumnus at once in the app (emails wait
+  180 days from `alumni_since`). UX lows: the analytics printout has half-empty pages and "Alumni without LinkedIn"
+  prints no names; emails break mid-word in the 360 Details; the survey step on a phone is long (one row per
+  answer); the Skill areas status line sits above the list.
 
 ## Next step
 Founder checks the ACMS features live (as a student and as CPDC), then the "production" sweep before real students.
+
+## Done: fix round linking the modules, 2026-12-11 (SPEC section 17; three parallel parts, merged by the lead)
+- Jobs: apply with a frozen copy of the CV builder CV (CPDC and the student open it at `/application-cv/:id`);
+  email to the student on every status change except withdrawn; hiring a student into an internship job creates
+  (or updates an unsent) draft placement linked to the job's employer; Clear filters; focus after sending.
+- Internship and alumni: placement linked to the employer list (picker, CPDC "Link to employer", reports group by
+  employer); satisfaction survey only from the internship's end date; double first save answers 409; "offered a
+  job" becomes the graduate's first job record (on convert and on approved registration); alumni job-confirmation
+  reminder emails 180 days after `alumni_since`, then every 30 days, through the due-email mechanism.
+- Growth and reports: skill-area screen (`/skill-areas`, `skills.manage`); workshops and career-path steps tagged
+  with skill areas, shown per area on /skills; interview practice from an application; jobs funnel CSV; print views
+  for the 360 view and an analytics management report; survey small groups hide faculty, programme, semester, time
+  and id; project pictures re-encoded without EXIF (12 MP cap, memory check); vitest in CI; 24px checkboxes.
+- Migrations 0530-0542. Push-live check: code, security and UX reviews plus Antigravity on each part; every medium
+  and higher finding fixed and checked by the reviewer that raised it.
+- Checks: 475 PHPUnit, PHPStan level 8, PHPCS, ESLint, TypeScript, 104 Vitest, build, gitleaks, 21+ Playwright
+  tests (new part-a-jobs, part-b-internship, part-c-growth at 1280px and 390px); layout check 0 defects at 320, 390
+  and 1280px on the changed screens; both printouts looked at as PDF.
 
 ## Done: report duty form and supervisor visits, 2026-12-09 (SPEC section 16)
 - Placement form: name, student number, faculty from the directory; programme typed; earlier companies offered;
@@ -65,39 +79,5 @@ Founder checks the ACMS features live (as a student and as CPDC), then the "prod
   is answered, no double sends (row lock, reminder rows), link cap per internship, supervisor email never the
   student's own, saves rate-limited, offset never before the start day, accessible sign form errors. Left (low):
   free-mail warning for CPDC, company suggestions from any student, faculty missing on the printed sheet.
-
-## Done: ACMS port, 2026-11-26 (slices A and B in parallel sessions, merged; slice C by the lead)
-- Slice C: `/analytics` for CPDC (KPI strip, readiness, internships, jobs funnel, skills/learning/survey/workshops,
-  faculty table, alumni outcomes, filters by faculty, programme, people, graduation year and Malaysia date range);
-  CSV reports Student readiness and Alumni outcomes plus links to the placement and survey CSVs, all audited; 360
-  view under `/people/:id` for students and alumni (audited); alumni tracker rows open it. Migration 0510
-  (`analytics.view`, `analytics.export`).
-- Merge: seed numbers of slice B's fake students moved to FAKE-S-3001+ (slice A used 2001+); home to-do asks for
-  the internship satisfaction survey after the internship ends; older e2e specs follow the /home landing page.
-- Checks: 342 PHPUnit, PHPStan level 8, PHPCS, ESLint, TypeScript, 70 Vitest, build, 14 Playwright tests (new
-  e2e/analytics.spec.ts at 1280px and 390px), gitleaks. Analytics and the 360 view looked at in a browser at both
-  widths (no page overflow).
-
-### Slice A (branch claude/slice-a-placement-e0dfb9)
-- Placement form on /logbook (Placement tab), change reason + old/new snapshot after submission, satisfaction survey
-  (Survey tab); CPDC /internships gets Placements (filters, change history, Industry Visit CSV) and Satisfaction
-  (per company, Industry Satisfaction CSV) tabs; jobs: extra details, state and specialization filters, Apply button,
-  Contact employer, PDF brochure, closing date in My applications.
-- Migrations 0500, 0502, 0503 (`placement.manage`); seed adds fake interns and an onboarded "graduate" student.
-- Checks: 300 PHPUnit tests, PHPStan 8, PHPCS, ESLint, tsc, build, vitest, 10 Playwright tests (new
-  e2e/placement-jobs.spec.ts at 1280px and 390px), gitleaks.
-
-### Slice B (branch claude/slice-b-surveys-5fc760)
-- Home page for everyone (landing page): workshops with RSVP, to-do list, job applications, shortcuts.
-- Self-assessments: 1-5 rating style, required written reflections, semester, printable A4 report; CPDC trait
-  averages per faculty and semester and audited reading of reflections; seeded Student Characteristics assessment.
-- Yearly University and Programme Survey: 7 ACMS sections in one PHP definition, wizard with server drafts, N/A on
-  services, receipt; CPDC rounds, response rate per faculty and programme, means without N/A, comments, CSV.
-- CV builder: folding sections, CGPA and intake, courses, awards (from verified learning), co-curricular,
-  references, PDPA consent to share with partner employers; inline checks.
-- CSV helper also escapes the full-width at sign. Seed: fake students, an open round, fake answers and results.
-- Checks: 316 PHPUnit, PHPStan level 8, PHPCS, ESLint, TypeScript, 24 Vitest, build, all 7 Playwright specs incl.
-  the new e2e/home-surveys-assessment.spec.ts at 1280px and 390px, gitleaks. Every new screen looked at in a
-  browser at desktop and 390px (no horizontal overflow).
 
 Older rounds: docs/HISTORY.md.

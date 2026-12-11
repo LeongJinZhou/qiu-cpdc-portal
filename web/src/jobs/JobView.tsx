@@ -214,7 +214,7 @@ function ApplyForm({
           <span>Upload a PDF</span>
         </label>
       </fieldset>
-      {source === 'upload' && <PdfPicker label="PDF file" hint="PDF, up to 5 MB." file={cv} onChange={setCv} />}
+      {source === 'upload' && <PdfPicker label="PDF file" hint="PDF, up to 5 MB." file={cv} onChange={(file) => { setCv(file); if (file) setSource('upload'); }} />}
       {error && (
         <div ref={statusBox} tabIndex={-1} className="apply-status">
           <Notice tone="error">

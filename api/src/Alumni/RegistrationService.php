@@ -75,7 +75,7 @@ final class RegistrationService
                 $match = null; // the student row changed since the registration: approve as a new alumnus
             }
             if ($match !== null) {
-                $this->mergeInto($admin, $pendingId, $match, $faculty);
+                $this->mergeInto($admin, $pendingId, $match, $faculty, strtoupper(trim((string) $reg['matric_no'])));
                 $userId = $match;
             } else {
                 $this->pdo->prepare(
@@ -117,13 +117,15 @@ final class RegistrationService
      *
      * @param array{id: int, organisation_id: int, ...} $admin
      */
-    private function mergeInto(array $admin, int $pendingId, int $studentId, ?string $faculty): void
+    private function mergeInto(array $admin, int $pendingId, int $studentId, ?string $faculty, string $matric): void
     {
-        // Lock the row and read its role now: it may have changed since the registration was matched to it.
+        // Lock the row and read it again now: its matric number or role may have changed since the registration was
+        // matched to it (the check in approve() holds no lock).
         $role = $this->pdo->prepare(
-            "SELECT role FROM `user` WHERE id = ? AND organisation_id = ? AND role IN ('student', 'alumni') FOR UPDATE"
+            'SELECT role FROM `user` WHERE id = ? AND organisation_id = ? AND matric_no = ?'
+            . " AND role IN ('student', 'alumni') FOR UPDATE"
         );
-        $role->execute([$studentId, $admin['organisation_id']]);
+        $role->execute([$studentId, $admin['organisation_id'], $matric]);
         $lockedRole = $role->fetchColumn();
         if ($lockedRole === false) {
             throw new ApiError(409, 'MATCH_CHANGED', 'The matched student changed. Open the registration again.');

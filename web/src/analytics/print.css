@@ -7,12 +7,17 @@
   display: none;
 }
 
-@media print {
-  @page {
-    size: A4;
-    margin: 14mm;
-  }
+/* The sheet is a named page that only these two pages use: no global @page, so other pages that print keep theirs. */
+.print-report {
+  page: report;
+}
 
+@page report {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
   body:has(.print-report) {
     background: #fff;
     font-size: 10.5pt;

@@ -16,9 +16,11 @@ const ASSIGNABLE: Role[] = ['student', 'staff', 'admin'];
 export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: string) => void }) {
   const load = useLoad(`person:${id}`, () => apiGet<Profile>(`/api/people/${id}`));
   const p = load.data;
+  // The 360 view (and its print header and Print button) exists for students and alumni, for CPDC with analytics.
+  const show360 = p !== undefined && can(me, 'analytics.view') && (p.role === 'student' || p.role === 'alumni');
   return (
     <div className="print-report">
-      {p && <PrintHeader title={`360 view: ${p.display_name}`} />}
+      {p && show360 && <PrintHeader title={`360 view: ${p.display_name}`} />}
       <a className="back-link no-print" href="/people" onClick={(e) => { e.preventDefault(); go('/people'); }}>
         <ArrowLeft size={16} aria-hidden="true" /> People
       </a>
@@ -29,7 +31,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
           <div className="profile-head">
             <Avatar name={p.display_name} src={p.picture_url} size={64} />
             <div>
-              <h1 className="no-print">{p.display_name}</h1>
+              <h1 className={show360 ? 'no-print' : undefined}>{p.display_name}</h1>
               <div className="meta">
                 <span>{ROLE_LABEL[p.role as Role] ?? p.role}</span>
                 {p.headline && <span>{p.headline}</span>}
@@ -40,7 +42,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
                 )}
               </div>
             </div>
-            {can(me, 'analytics.view') && (p.role === 'student' || p.role === 'alumni') && (
+            {show360 && (
               <div className="profile-head-print"><PrintButton label="Print" /></div>
             )}
           </div>
@@ -113,7 +115,7 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
               )}
             </div>
           </div>
-          {can(me, 'analytics.view') && (p.role === 'student' || p.role === 'alumni') && <Person360 id={p.id} />}
+          {show360 && <Person360 id={p.id} />}
         </>
       )}
     </div>

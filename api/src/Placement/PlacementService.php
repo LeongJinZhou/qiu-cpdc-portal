@@ -329,7 +329,9 @@ final class PlacementService
     private function placement(int $org, int $studentId, bool $lock = false): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, employer_id, ' . implode(', ', PlacementForm::FIELDS) . ', placement_submitted_at, updated_at'
+            'SELECT id, employer_id, ' . implode(', ', PlacementForm::FIELDS) . ', placement_submitted_at, updated_at,'
+            . ' (SELECT e.name FROM employer e WHERE e.id = internship.employer_id'
+            . ' AND e.organisation_id = internship.organisation_id) AS employer_name'
             . ' FROM internship WHERE student_id = ? AND organisation_id = ?' . ($lock ? ' FOR UPDATE' : '')
         );
         $stmt->execute([$studentId, $org]);
@@ -340,6 +342,8 @@ final class PlacementService
 
         return array_merge(['id' => (int) $row['id']], PlacementForm::fromRow($row), [
             'employer_id' => $row['employer_id'] === null ? null : (int) $row['employer_id'],
+            // The linked employer's name on CPDC's list today (the stored company keeps the spelling of the save).
+            'employer_name' => $row['employer_name'] === null ? null : (string) $row['employer_name'],
             'has_hr_contact' => (bool) $row['has_hr_contact'],
             'placement_submitted_at' => $row['placement_submitted_at'],
             'updated_at' => $row['updated_at'],

@@ -20,9 +20,14 @@ export function SkillAreasManage({ me }: { me: Me }) {
   const items = fresh ?? load.data?.items ?? null;
   // The control that gets keyboard focus back once the change is saved (the controls are disabled while it runs).
   const focusAfter = useRef<string | null>(null);
+  // Where it goes instead when the change fails: the control that started it. Never left on the page itself.
+  const failFocus = useRef<string | null>(null);
   useEffect(() => {
     if (!busy && focusAfter.current) {
-      document.getElementById(focusAfter.current)?.focus({ preventScroll: true });
+      const target = document.getElementById(focusAfter.current);
+      const usable = target !== null && !(target as HTMLButtonElement).disabled;
+      // Last resort: the list heading (it takes focus without being a tab stop), so focus never falls to the page.
+      (usable ? target : document.getElementById('areas-h'))?.focus({ preventScroll: true });
       focusAfter.current = null;
     }
   });
@@ -38,6 +43,7 @@ export function SkillAreasManage({ me }: { me: Me }) {
       return true;
     } catch (failure) {
       setMessage({ tone: 'error', text: errorText(failure) });
+      focusAfter.current = failFocus.current ?? 'areas-h';
       return false;
     } finally {
       setBusy(false);
@@ -64,10 +70,12 @@ export function SkillAreasManage({ me }: { me: Me }) {
     const target = index + by;
     const atEnd = by < 0 ? target === 0 : target === active.length - 1;
     focusAfter.current = `sk-${(by < 0) !== atEnd ? 'up' : 'down'}-${id}`;
+    failFocus.current = `sk-${by < 0 ? 'up' : 'down'}-${id}`;
     void run('PUT', '/api/skills/manage/order', { ids }, `${active[index].name} moved ${by < 0 ? 'up' : 'down'}.`);
   };
-  const act = (focusId: string, method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown, done: string) => {
+  const act = (focusId: string, startId: string, method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown, done: string) => {
     focusAfter.current = focusId;
+    failFocus.current = startId;
     void run(method, path, body, done);
   };
 
@@ -79,7 +87,7 @@ export function SkillAreasManage({ me }: { me: Me }) {
       </PageHead>
       <div className="sk-manage">
         <section className="panel panel-pad stack" aria-labelledby="areas-h">
-          <h2 id="areas-h">In use <span className="small muted num">({active.length})</span></h2>
+          <h2 id="areas-h" tabIndex={-1}>In use <span className="small muted num">({active.length})</span></h2>
           {/* A polite live region of fixed height: the confirmation is spoken without moving the page or the rows. */}
           <div className="sk-status small" role="status" aria-live="polite">{message?.tone === 'ok' ? message.text : ''}</div>
           {message?.tone === 'error' && <Notice tone="error">{message.text}</Notice>}
@@ -96,6 +104,7 @@ export function SkillAreasManage({ me }: { me: Me }) {
                     }}
                     onSave={(name, description) => {
                       focusAfter.current = `sk-edit-${area.id}`;
+                      failFocus.current = `sk-name-${area.id}`;
                       return run('PUT', `/api/skills/manage/${area.id}`, { name, description }, `Renamed to ${name}.`);
                     }}
                   />
@@ -121,7 +130,7 @@ export function SkillAreasManage({ me }: { me: Me }) {
                         id={`sk-retire-${area.id}`}
                         className="btn btn-small"
                         disabled={busy || active.length <= 1}
-                        onClick={() => act(`sk-restore-${area.id}`, 'PATCH', `/api/skills/manage/${area.id}`, { retired: true }, `${area.name} is retired. Its old ratings stay.`)}
+                        onClick={() => act(`sk-restore-${area.id}`, `sk-retire-${area.id}`, 'PATCH', `/api/skills/manage/${area.id}`, { retired: true }, `${area.name} is retired. Its old ratings stay.`)}
                         aria-label={`Retire ${area.name}`}
                       >
                         <Archive size={15} aria-hidden="true" /> Retire
@@ -148,7 +157,7 @@ export function SkillAreasManage({ me }: { me: Me }) {
                         id={`sk-restore-${area.id}`}
                         className="btn btn-small"
                         disabled={busy}
-                        onClick={() => act(`sk-retire-${area.id}`, 'PATCH', `/api/skills/manage/${area.id}`, { retired: false }, `${area.name} is back in use.`)}
+                        onClick={() => act(`sk-retire-${area.id}`, `sk-restore-${area.id}`, 'PATCH', `/api/skills/manage/${area.id}`, { retired: false }, `${area.name} is back in use.`)}
                         aria-label={`Bring back ${area.name}`}
                       >
                         <RotateCcw size={15} aria-hidden="true" /> Bring back
@@ -164,6 +173,7 @@ export function SkillAreasManage({ me }: { me: Me }) {
           busy={busy}
           onAdd={(name, description) => {
             focusAfter.current = 'sk-new-name';
+            failFocus.current = 'sk-new-name';
             return run('POST', '/api/skills/manage', { name, description }, `${name} is added at the end of the list.`);
           }}
         />

@@ -25,6 +25,8 @@ interface Draft {
   company: string;
   /** Set when the company was picked from CPDC's employer list; typing in the field clears it. */
   employer_id: number | null;
+  /** The linked employer's name on the list; what a company from "Other interns went here" is compared with. */
+  employer_name: string | null;
   business_nature: string;
   company_address_1: string;
   company_address_2: string;
@@ -55,6 +57,7 @@ function draftFrom(p: Placement | null, student: Student): Draft {
     programme: text(student.programme),
     company: text(p?.company),
     employer_id: p?.employer_id ?? null,
+    employer_name: p?.employer_id ? (p.employer_name ?? p.company) : null,
     business_nature: text(p?.business_nature),
     company_address_1: text(p?.company_address_1),
     company_address_2: text(p?.company_address_2),
@@ -112,7 +115,7 @@ export function PlacementForm({
     });
 
   // Typing a name makes it typed text again: the link to CPDC's employer list belongs to a pick, not to a spelling.
-  const setCompany = (value: string) => setDraft((d) => ({ ...d, company: value, employer_id: null }));
+  const setCompany = (value: string) => setDraft((d) => ({ ...d, company: value, employer_id: null, employer_name: null }));
 
   // An employer of CPDC's list: its name is the company, and the placement is linked to it.
   const pickEmployer = (e: EmployerChoice) => {
@@ -120,6 +123,7 @@ export function PlacementForm({
       ...d,
       company: e.name,
       employer_id: e.id,
+      employer_name: e.name,
       business_nature: e.industry && businessNatures.includes(e.industry) ? e.industry : d.business_nature,
     }));
     // The pick button leaves the list once linked: keyboard focus goes back to the Company field.
@@ -128,18 +132,22 @@ export function PlacementForm({
 
   // A company earlier interns sent: take its name and address in one tap.
   const useCompany = (c: KnownCompany) =>
-    setDraft((d) => ({
-      ...d,
-      company: c.company,
-      employer_id: employerAfterUse(d.employer_id, d.company, c.company),
-      business_nature: c.business_nature && businessNatures.includes(c.business_nature) ? c.business_nature : d.business_nature,
-      company_address_1: c.company_address_1 ?? '',
-      company_address_2: c.company_address_2 ?? '',
-      company_address_3: c.company_address_3 ?? '',
-      company_postcode: c.company_postcode ?? '',
-      company_state: c.company_state ?? '',
-      company_country: c.company_country ?? d.company_country,
-    }));
+    setDraft((d) => {
+      const linked = employerAfterUse(d.employer_id, d.employer_name ?? d.company, c.company);
+      return {
+        ...d,
+        company: c.company,
+        employer_id: linked,
+        employer_name: linked === null ? null : d.employer_name,
+        business_nature: c.business_nature && businessNatures.includes(c.business_nature) ? c.business_nature : d.business_nature,
+        company_address_1: c.company_address_1 ?? '',
+        company_address_2: c.company_address_2 ?? '',
+        company_address_3: c.company_address_3 ?? '',
+        company_postcode: c.company_postcode ?? '',
+        company_state: c.company_state ?? '',
+        company_country: c.company_country ?? d.company_country,
+      };
+    });
 
   // The batch is usually the month the placement starts: fill it in once, the student can change it.
   const setStart = (value: string) =>

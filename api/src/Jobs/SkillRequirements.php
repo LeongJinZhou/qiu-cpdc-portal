@@ -73,6 +73,9 @@ final class SkillRequirements
         $marks = implode(', ', array_fill(0, count($added), '?'));
         $active = $this->pdo->prepare(
             "SELECT COUNT(*) FROM skill_area WHERE organisation_id = ? AND retired_at IS NULL AND id IN ($marks)"
+            // Shared lock, held to the end of the save: CPDC cannot retire an area while a job is taking it on.
+            // LOCK IN SHARE MODE, not FOR SHARE: MariaDB (Exabytes) knows only this spelling, MySQL 8 both.
+            . ' LOCK IN SHARE MODE'
         );
         $active->execute([$org, ...$added]);
         if ((int) $active->fetchColumn() !== count($added)) {

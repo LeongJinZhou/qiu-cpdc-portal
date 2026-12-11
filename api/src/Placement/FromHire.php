@@ -33,7 +33,7 @@ final class FromHire
         string $today
     ): ?int {
         $stmt = $pdo->prepare(
-            'SELECT id, placement_submitted_at,'
+            'SELECT id, placement_submitted_at, supervisor_name, supervisor_email, uni_supervisor_id,'
             . ' (SELECT COUNT(*) FROM logbook_entry l WHERE l.internship_id = internship.id) AS entries'
             . ' FROM internship WHERE student_id = ? AND organisation_id = ? FOR UPDATE'
         );
@@ -43,8 +43,14 @@ final class FromHire
         $months = $durationMonths !== null && $durationMonths > 0 ? $durationMonths : self::DEFAULT_MONTHS;
         $end = self::endDate($start, $months);
         if (is_array($existing)) {
-            // An earlier hire's draft the student never submitted and never wrote a logbook in: this hire replaces it.
-            if ($existing['placement_submitted_at'] !== null || (int) $existing['entries'] > 0) {
+            // Only an earlier hire's empty draft is replaced: never submitted, no logbook entry, no supervisor of
+            // either kind. Anything the student or CPDC filled in (a short-form placement) stays as it is.
+            $touched = $existing['placement_submitted_at'] !== null
+                || (int) $existing['entries'] > 0
+                || trim((string) $existing['supervisor_name']) !== ''
+                || trim((string) $existing['supervisor_email']) !== ''
+                || $existing['uni_supervisor_id'] !== null;
+            if ($touched) {
                 return null;
             }
             $pdo->prepare(

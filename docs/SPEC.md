@@ -431,3 +431,31 @@ every date is set by the server (Malaysia days); emails go out without a cron jo
    (audited). Mail errors are logged without addresses.
 6. Mail: `MAIL_DRIVER=smtp` (PHPMailer) with `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION`, `SMTP_USERNAME`,
    `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, set only on the server.
+
+## 17. Fix round: the modules linked (2026-12-11)
+Decisions: the parts of the portal now feed each other where a real link exists, so reports count one thing once.
+1. Apply with the portal CV: the student picks "Use my CV from the CV builder" (default when one is saved; disabled
+   with a link to the builder when none is) or a PDF. The application keeps a frozen copy (`cv_snapshot_json`);
+   the student and CPDC open it at `/application-cv/:id` (CPDC views audited; a stranger gets 404).
+2. Status email: every status change by CPDC except withdrawn emails the student after the commit; the audit row
+   has no address. Hiring a student into an internship job creates a draft placement linked to the job's employer
+   (end date clamped to the month's last day), or updates an unsent draft with no logbook weeks.
+3. Placement and employer: `internship.employer_id`; the student picks from the employer list; CPDC links typed
+   names to an employer (active employers only, audited). A save keeps the link while the typed name matches the
+   old text or the employer's name, else drops it. Reports and analytics group by employer when linked.
+4. Satisfaction survey opens on the internship's end date (Malaysia date). "Offered a job" becomes the graduate's
+   first job record when a student becomes an alumnus (convert or approved registration), never over what they
+   entered. Alumni job reminders: due 180 days (`alumni_job_confirm_days`) after the last confirmation or after
+   `alumni_since`, repeated every `alumni_job_reminder_days` (30); marked under a row lock, sent after the commit, a
+   refused address rests a day.
+5. Skill areas: CPDC manages them on `/skill-areas` (`skills.manage`); retire keeps old ratings; names unique per
+   organisation; the last active area cannot be retired. Workshops and career-path steps carry skill areas (up to
+   50); /skills shows per area the workshops attended and coming. Interview practice can start from an
+   application (the server checks it is the student's own).
+6. Reports: jobs funnel CSV (`report=jobs`, analytics.export); print views (A4) for the 360 view and an analytics
+   management report. Yearly survey: a group is faculty + programme + semester; a group under 5 shows "Small group"
+   for programme and semester, and for faculty when that faculty's hidden rows are under 5; comments and CSV rows are
+   shuffled, the CSV has a row number and the date only.
+7. Project pictures are re-encoded with GD (no EXIF or location), at most 12 megapixels, refused with 413 when they
+   would not fit in memory (two copies for a JPEG that must be turned upright).
+Data: migrations 0530-0542.

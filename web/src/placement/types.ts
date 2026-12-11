@@ -40,6 +40,8 @@ export interface Placement extends Partial<PlacementFields> {
   placement_submitted_at: string | null;
   /** The employer of CPDC's list this company is linked to; null = the company is typed text. */
   employer_id?: number | null;
+  /** That employer's name on CPDC's list today (the stored company keeps the spelling of the last save). */
+  employer_name?: string | null;
 }
 
 export interface Satisfaction {

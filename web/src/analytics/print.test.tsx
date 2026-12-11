@@ -30,6 +30,20 @@ describe('print rules', () => {
   });
 });
 
+describe('the page rules of print.css', () => {
+  const code = readFileSync(join(import.meta.dirname, 'print.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('has no global @page, which would resize every page that prints', () => {
+    expect(code).not.toMatch(/@page\s*\{/);
+    expect(code).not.toMatch(/@page\s*:/);
+  });
+
+  it('sets its sheet on a named page that only the print-report pages use', () => {
+    expect(code).toMatch(/@page\s+report\s*\{[^}]*size:\s*A4/);
+    expect(code).toMatch(/\.print-report\s*\{[^}]*page:\s*report/);
+  });
+});
+
 describe('the printed heading', () => {
   it('can leave the page head off paper so a printout has one h1', () => {
     const { container } = render(<PageHead title="Analytics" noPrint />);
@@ -39,9 +53,21 @@ describe('the printed heading', () => {
     expect(plain.container.querySelector('.page-head')?.classList.contains('no-print')).toBe(false);
   });
 
+  it('keeps the normal name heading and adds no print header when there is no 360 view (staff)', async () => {
+    apiGet.mockResolvedValue({ id: 6, display_name: 'Fake Staff', role: 'staff', picture_url: null, experience: [], education: [], skills: [] });
+    const me = { user: { id: 1, role: 'admin' }, permissions: ['analytics.view', 'people.view'], csrf_token: 't' } as unknown as Me;
+    const { container } = render(<PersonDetail me={me} id={6} go={() => undefined} />);
+    const name = await screen.findByRole('heading', { level: 1, name: 'Fake Staff' });
+    expect(name.classList.contains('no-print')).toBe(false);
+    expect(container.querySelector('.print-only')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
+  });
+
   it('opens a person page with the print header carrying the name, inside the print-report root', async () => {
-    apiGet.mockResolvedValue({ id: 5, display_name: 'Fake Student', role: 'staff', picture_url: null, experience: [], education: [], skills: [] });
-    const me = { user: { id: 1, role: 'admin' }, permissions: [], csrf_token: 't' } as unknown as Me;
+    const profile = { id: 5, display_name: 'Fake Student', role: 'student', picture_url: null, experience: [], education: [], skills: [] };
+    // The 360 numbers are not under test here: let that request fail, the page still shows its print header.
+    apiGet.mockImplementation((path: string) => (path.endsWith('/analytics') ? Promise.reject(new Error('no 360')) : Promise.resolve(profile)));
+    const me = { user: { id: 1, role: 'admin' }, permissions: ['analytics.view', 'people.view'], csrf_token: 't' } as unknown as Me;
     const { container } = render(<PersonDetail me={me} id={5} go={() => undefined} />);
     const header = await screen.findByText(/360 view: Fake Student/);
     const root = container.querySelector('.print-report');

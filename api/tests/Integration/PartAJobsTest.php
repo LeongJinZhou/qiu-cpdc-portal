@@ -7,6 +7,7 @@ namespace Cpdc\Tests\Integration;
 use Cpdc\Jobs\StatusMail;
 use Cpdc\Logbook\Mail\LogMailer;
 use Cpdc\Logbook\Mail\Mailers;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Part A of the fix round: applying with the portal CV, the email when CPDC changes a status, and the draft
@@ -232,6 +233,82 @@ final class PartAJobsTest extends ModuleTestCase
             ->fetchColumn();
         $this->assertStringContainsString('"sent": false', $audit);
         $this->assertStringContainsString('send_failed', $audit);
+    }
+
+    /**
+     * A student hired into a first job, then a second: $change edits their unsent draft in between.
+     *
+     * @param \Closure(int, int): void $change gets the student's id and the internship id
+     * @return array{string, string} what the second hire answered, and the company afterwards
+     */
+    private function secondHireAfter(\Closure $change): array
+    {
+        $this->signInAs('admin', 'admin');
+        $first = $this->openJob('First Draft');
+        $second = $this->openJob('Second Draft');
+        $studentId = $this->signInAs('student', 'student');
+        $a = (int) $this->body($this->upload("/api/jobs/$first/apply", []))['my_application']['id'];
+        $b = (int) $this->body($this->upload("/api/jobs/$second/apply", []))['my_application']['id'];
+        $this->signInAs('admin', 'admin');
+        $this->assertSame('created', $this->body($this->setStatus($a, 'hired'))['placement']);
+        $internship = (int) $this->sql("SELECT id FROM internship WHERE student_id = $studentId")->fetchColumn();
+        $change($studentId, $internship);
+        $answer = (string) $this->body($this->setStatus($b, 'hired'))['placement'];
+
+        return [$answer, (string) $this->sql("SELECT company FROM internship WHERE id = $internship")->fetchColumn()];
+    }
+
+    public function testAnUnsentInternshipWithASupervisorIsNotOverwrittenByAHire(): void
+    {
+        [$answer, $company] = $this->secondHireAfter(function (int $student, int $internship): void {
+            $this->pdo->exec(
+                "UPDATE internship SET supervisor_name = 'Fake Supervisor', supervisor_email = 's@company.example'"
+                . " WHERE id = $internship"
+            );
+        });
+        $this->assertSame(['exists', 'Fake Employer First Draft'], [$answer, $company]);
+    }
+
+    public function testAnUnsentInternshipWithAUniversitySupervisorIsNotOverwrittenByAHire(): void
+    {
+        [$answer, $company] = $this->secondHireAfter(function (int $student, int $internship): void {
+            $staff = $this->insertUser('uni.supervisor@example.test', 'staff');
+            $this->pdo->exec("UPDATE internship SET uni_supervisor_id = $staff WHERE id = $internship");
+        });
+        $this->assertSame(['exists', 'Fake Employer First Draft'], [$answer, $company]);
+    }
+
+    public function testAnUnsentInternshipWithLogbookEntriesIsNotOverwrittenByAHire(): void
+    {
+        [$answer, $company] = $this->secondHireAfter(function (int $student, int $internship): void {
+            $this->pdo->exec(
+                'INSERT INTO logbook_entry (organisation_id, internship_id, student_id, week_start, hours, activities,'
+                . " learnings) VALUES (1, $internship, $student, '2027-01-04', 10, 'Did things', 'Learned things')"
+            );
+        });
+        $this->assertSame(['exists', 'Fake Employer First Draft'], [$answer, $company]);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function halfFilledSupervisors(): array
+    {
+        return [
+            'a name only' => ['supervisor_name', 'Only A Name'],
+            'an email only' => ['supervisor_email', 'only@company.example'],
+        ];
+    }
+
+    #[DataProvider('halfFilledSupervisors')]
+    public function testAnUnsentInternshipWithJustOneSupervisorFieldIsNotOverwrittenEither(
+        string $column,
+        string $value
+    ): void {
+        [$answer] = $this->secondHireAfter(function (int $student, int $internship) use ($column, $value): void {
+            $this->pdo->exec(
+                "UPDATE internship SET $column = " . $this->pdo->quote($value) . " WHERE id = $internship"
+            );
+        });
+        $this->assertSame('exists', $answer);
     }
 
     public function testAnUnsubmittedEmptyDraftPlacementIsUpdatedToTheNewHire(): void

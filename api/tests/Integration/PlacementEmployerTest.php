@@ -213,6 +213,23 @@ final class PlacementEmployerTest extends HttpTestCase
             ->fetchColumn());
     }
 
+    public function testThePlacementCarriesTheLinkedEmployersCurrentNameOrNull(): void
+    {
+        $employer = $this->employer('Fake Acme Berhad');
+        $this->signInAs('student');
+        $mine = $this->savePlacement(['company' => 'acme typed badly', 'employer_id' => $employer]);
+        $this->assertSame('Fake Acme Berhad', $mine['placement']['employer_name']);
+
+        $this->pdo->prepare('UPDATE employer SET name = ? WHERE id = ?')->execute(['Fake Acme Group', $employer]);
+        $mine = $this->body($this->send('GET', '/api/placement'));
+        $this->assertSame('Fake Acme Berhad', $mine['placement']['company'], 'what was stored');
+        $this->assertSame('Fake Acme Group', $mine['placement']['employer_name'], 'what the list says now');
+
+        $mine = $this->savePlacement(['company' => 'Typed Again', 'change_reason' => 'company_change']);
+        $this->assertNull($mine['placement']['employer_id']);
+        $this->assertNull($mine['placement']['employer_name']);
+    }
+
     public function testATypedNameStaysTextAndABadEmployerIsRefused(): void
     {
         $other = $this->insertOrganisation('Fake Other University');

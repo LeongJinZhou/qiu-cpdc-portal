@@ -32,6 +32,7 @@ export function WorkshopsPage({ me }: { me: Me }) {
   const reload = () => {
     setChanged({});
     list.reload();
+    opened.reload();
   };
   const closeOpened = () => {
     setOpenId(null);
@@ -56,8 +57,9 @@ export function WorkshopsPage({ me }: { me: Me }) {
     return <Attendance workshop={view.workshop} csrf={me.csrf_token} onBack={() => { setView({ kind: 'list' }); reload(); }} />;
   }
 
-  const items = list.data?.items.filter((w) => w.id !== openId).map((w) => changed[w.id] ?? w);
+  // The opened workshop leaves the list only once its own card is on the page, so it never vanishes in between.
   const pinned = openId !== null && opened.data ? (changed[opened.data.id] ?? opened.data) : null;
+  const items = list.data?.items.filter((w) => pinned === null || w.id !== pinned.id).map((w) => changed[w.id] ?? w);
   return (
     <>
       <PageHead
@@ -71,21 +73,25 @@ export function WorkshopsPage({ me }: { me: Me }) {
         CPDC talks, clinics and career fairs. RSVP to keep a seat; times are Malaysia time.
       </PageHead>
       {saved && <div className="ws-saved"><Notice tone="ok">{saved}</Notice></div>}
-      {pinned && (
-        <section className="ws-opened" aria-labelledby="ws-opened-h">
+      {openId !== null && (
+        <section className="ws-opened" aria-labelledby="ws-opened-h" aria-busy={!pinned && !opened.error}>
           <div className="row">
             <h2 id="ws-opened-h" className="small">The workshop you opened</h2>
-            <button type="button" className="btn btn-quiet btn-small" onClick={closeOpened}>Show all workshops</button>
+            <button type="button" className="btn btn-quiet btn-small" onClick={closeOpened}>Close</button>
           </div>
-          <WorkshopCard
-            workshop={pinned}
-            csrf={me.csrf_token}
-            canRsvp={canRsvp}
-            manager={manager}
-            onChanged={(next) => setChanged((c) => ({ ...c, [next.id]: next }))}
-            onEdit={() => { setSaved(null); setView({ kind: 'form', workshop: pinned }); }}
-            onAttendance={() => setView({ kind: 'door', workshop: pinned })}
-          />
+          {opened.error && <LoadError error={opened.error} onRetry={opened.reload} />}
+          {!pinned && !opened.error && <div className="panel panel-pad"><p className="small muted">Loading the workshop you opened...</p></div>}
+          {pinned && (
+            <WorkshopCard
+              workshop={pinned}
+              csrf={me.csrf_token}
+              canRsvp={canRsvp}
+              manager={manager}
+              onChanged={(next) => setChanged((c) => ({ ...c, [next.id]: next }))}
+              onEdit={() => { setSaved(null); setView({ kind: 'form', workshop: pinned }); }}
+              onAttendance={() => setView({ kind: 'door', workshop: pinned })}
+            />
+          )}
         </section>
       )}
       <div className="ws-tabs" role="group" aria-label="Show">
@@ -97,7 +103,7 @@ export function WorkshopsPage({ me }: { me: Me }) {
       </div>
       {list.error && <LoadError error={list.error} onRetry={list.reload} />}
       {!items && !list.error && <div className="panel panel-pad"><SkeletonLines lines={5} /></div>}
-      {items && items.length === 0 && (
+      {items && items.length === 0 && !pinned && (
         <div className="panel panel-pad">
           <Empty icon={CalendarDays} title={when === 'upcoming' ? 'No workshops coming up' : 'No past workshops'}>
             {when === 'upcoming' ? (manager ? 'Publish one with New workshop.' : 'New workshops appear here when CPDC publishes them.') : 'Workshops move here once they end.'}
