@@ -151,6 +151,19 @@ final class SkillAreaAdmin
      */
     public function reorder(array $admin, array $ids): void
     {
+        try {
+            $this->reorderLocked($admin, $ids);
+        } catch (\PDOException $e) {
+            throw self::refusal($e) ?? $e; // a deadlock answers 409 "try again", like the other writes
+        }
+    }
+
+    /**
+     * @param Admin $admin
+     * @param list<int> $ids
+     */
+    private function reorderLocked(array $admin, array $ids): void
+    {
         Transaction::run($this->pdo, function () use ($admin, $ids): void {
             $org = $admin['organisation_id'];
             $active = $this->lockActive($org);

@@ -212,8 +212,11 @@ export function allowanceLabel(rm: number | string | null | undefined): string {
  * The employer link after picking an earlier intern's company: it stays when that company is the linked employer's
  * own name (ignoring case and spaces; while linked, the company field holds the employer's name), else it is cleared.
  */
-export function employerAfterUse(employerId: number | null, linkedName: string, pickedCompany: string): number | null {
-  const same = linkedName.trim().toLowerCase() === pickedCompany.trim().toLowerCase();
+export function employerAfterUse(employerId: number | null, linkedNames: string[], pickedCompany: string): number | null {
+  // The server keeps the link while the name equals the stored company text or the employer's own name
+  // (PlacementService::keepLink); the form follows the same rule.
+  const picked = pickedCompany.trim().toLowerCase();
+  const same = linkedNames.some((name) => name.trim().toLowerCase() === picked);
   return employerId !== null && same ? employerId : null;
 }
 

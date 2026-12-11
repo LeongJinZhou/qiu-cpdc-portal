@@ -269,6 +269,21 @@ final class PartAJobsTest extends ModuleTestCase
         $this->assertSame(['exists', 'Fake Employer First Draft'], [$answer, $company]);
     }
 
+    public function testAnUnsentDraftWithASatisfactionAnswerIsNotOverwrittenByAHire(): void
+    {
+        [$answer, $company] = $this->secondHireAfter(function (int $student, int $internship): void {
+            $this->pdo->exec(
+                'INSERT INTO internship_satisfaction (organisation_id, internship_id, user_id, recommend_juniors,'
+                . " overall_rating, offered_job) VALUES (1, $internship, $student, 1, 4, 0)"
+            );
+        });
+        $this->assertSame(
+            ['exists', 'Fake Employer First Draft'],
+            [$answer, $company],
+            'the answer stays with the company it was about'
+        );
+    }
+
     public function testAnUnsentInternshipWithAUniversitySupervisorIsNotOverwrittenByAHire(): void
     {
         [$answer, $company] = $this->secondHireAfter(function (int $student, int $internship): void {

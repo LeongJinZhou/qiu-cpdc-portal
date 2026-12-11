@@ -103,7 +103,8 @@ export function WorkshopsPage({ me }: { me: Me }) {
       </div>
       {list.error && <LoadError error={list.error} onRetry={list.reload} />}
       {!items && !list.error && <div className="panel panel-pad"><SkeletonLines lines={5} /></div>}
-      {items && items.length === 0 && !pinned && (
+      {/* Empty only when this tab itself has none: an opened workshop pinned above does not count. */}
+      {items && items.length === 0 && (list.data?.items.length ?? 0) === 0 && (
         <div className="panel panel-pad">
           <Empty icon={CalendarDays} title={when === 'upcoming' ? 'No workshops coming up' : 'No past workshops'}>
             {when === 'upcoming' ? (manager ? 'Publish one with New workshop.' : 'New workshops appear here when CPDC publishes them.') : 'Workshops move here once they end.'}

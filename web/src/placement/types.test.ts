@@ -22,8 +22,10 @@ describe('placement labels', () => {
   });
 
   it('keeps the employer link when an earlier intern company is the same name, else clears it', () => {
-    expect(employerAfterUse(7, 'Fake Zed Berhad', '  fake zed BERHAD ')).toBe(7);
-    expect(employerAfterUse(7, 'Fake Zed Berhad', 'Fake Zed Trading')).toBeNull();
-    expect(employerAfterUse(null, 'Fake Zed Berhad', 'Fake Zed Berhad')).toBeNull();
+    expect(employerAfterUse(7, ['Fake Zed Berhad'], '  fake zed BERHAD ')).toBe(7);
+    expect(employerAfterUse(7, ['Fake Zed Berhad'], 'Fake Zed Trading')).toBeNull();
+    expect(employerAfterUse(null, ['Fake Zed Berhad'], 'Fake Zed Berhad')).toBeNull();
+    // Linked by CPDC from a typed name: the stored company text keeps the link as well as the employer's name.
+    expect(employerAfterUse(7, ['Zed Trading', 'Fake Zed Berhad'], 'zed trading')).toBe(7);
   });
 });

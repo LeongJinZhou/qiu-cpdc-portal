@@ -133,7 +133,7 @@ export function PlacementForm({
   // A company earlier interns sent: take its name and address in one tap.
   const useCompany = (c: KnownCompany) =>
     setDraft((d) => {
-      const linked = employerAfterUse(d.employer_id, d.employer_name ?? d.company, c.company);
+      const linked = employerAfterUse(d.employer_id, [d.company, d.employer_name ?? ''], c.company);
       return {
         ...d,
         company: c.company,

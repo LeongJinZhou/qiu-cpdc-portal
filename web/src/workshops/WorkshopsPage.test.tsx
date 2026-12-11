@@ -60,4 +60,13 @@ describe('a workshop opened from another page (?open=)', () => {
     expect(screen.getAllByText('Five')).toHaveLength(1);
     expect(screen.queryByText('No workshops coming up')).toBeNull();
   });
+
+  it('still says a tab is empty when it has none, even with a workshop opened above', async () => {
+    apiGet.mockImplementation((path: string) =>
+      Promise.resolve(path === '/api/workshops/5' ? workshop(5, 'Five') : page([])),
+    );
+    render(<WorkshopsPage me={me} />);
+    await screen.findByText('The workshop you opened');
+    expect(await screen.findByText('No workshops coming up')).toBeTruthy();
+  });
 });

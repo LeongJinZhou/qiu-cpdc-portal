@@ -20,7 +20,7 @@ const known = (company: string) => ({
 
 beforeEach(() => {
   apiGet.mockImplementation((path: string) =>
-    Promise.resolve({ items: path === '/api/placement/companies' ? [known('Fake Acme Group'), known('Fake Other Co')] : [] }),
+    Promise.resolve({ items: path === '/api/placement/companies' ? [known('Fake Acme Group'), known('Fake Acme Berhad'), known('Fake Other Co')] : [] }),
   );
 });
 afterEach(() => {
@@ -36,6 +36,13 @@ describe('using a company earlier interns sent', () => {
     render_();
     fireEvent.click(await screen.findByRole('button', { name: /Fake Acme Group/ }, { timeout: 2000 }));
     expect((screen.getByLabelText('Company') as HTMLInputElement).value).toBe('Fake Acme Group');
+    expect(screen.getByText(/On CPDC's employer list/)).toBeTruthy();
+  });
+
+  it('keeps the employer link when that company is the placement\'s own stored company text', async () => {
+    render_();
+    fireEvent.click(await screen.findByRole('button', { name: /Fake Acme Berhad/ }, { timeout: 2000 }));
+    expect((screen.getByLabelText('Company') as HTMLInputElement).value).toBe('Fake Acme Berhad');
     expect(screen.getByText(/On CPDC's employer list/)).toBeTruthy();
   });
 
