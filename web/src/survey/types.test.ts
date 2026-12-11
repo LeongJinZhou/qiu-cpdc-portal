@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { itemKeys, meanText, missingIn, submitProblem, toBody, type Draft, type SurveyFormDef } from './types';
+import { commentWhere, itemKeys, meanText, missingIn, submitProblem, toBody, type Draft, type SurveyFormDef } from './types';
+
+describe('where a comment comes from', () => {
+  it('shows Small group once, with the note, when both are hidden', () => {
+    expect(commentWhere('Small group', 'Small group')).toEqual({ text: 'Small group', hidden: true });
+  });
+
+  it('keeps a visible faculty beside a hidden programme, and still notes it', () => {
+    expect(commentWhere('Faculty A', 'Small group')).toEqual({ text: 'Faculty A · Small group', hidden: true });
+  });
+
+  it('joins what is shown, and says the faculty was not given only when nothing is shown', () => {
+    expect(commentWhere('Faculty A', 'Programme X')).toEqual({ text: 'Faculty A · Programme X', hidden: false });
+    expect(commentWhere(null, 'Programme X')).toEqual({ text: 'Programme X', hidden: false });
+    expect(commentWhere(null, null)).toEqual({ text: 'Faculty not given', hidden: false });
+  });
+});
 
 const form: SurveyFormDef = {
   sections: [

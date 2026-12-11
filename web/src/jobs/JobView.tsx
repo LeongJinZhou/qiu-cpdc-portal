@@ -143,7 +143,19 @@ function ApplyForm({
   go: (to: string) => void;
 }) {
   const [note, setNote] = useState('');
-  const [source, setSource] = useState<CvSource>('upload');
+  // Whether the CV builder CV was ever saved decides the default: a saved one is sent unless the student picks a PDF.
+  const saved = useLoad('apply-cv-saved', () => apiGet<{ saved_at: string | null }>('/api/cv'));
+  const noSavedCv = saved.data !== undefined && saved.data.saved_at === null;
+  const [chosen, setChosen] = useState<CvSource | null>(null);
+  const source: CvSource = noSavedCv ? 'upload' : (chosen ?? (saved.data ? 'portal' : 'upload'));
+  const setSource = setChosen;
+  const { reload: recheckCv } = saved;
+  useEffect(() => {
+    // Back from the CV builder tab: look again, so a CV saved there turns the option on.
+    if (!noSavedCv) return undefined;
+    window.addEventListener('focus', recheckCv);
+    return () => window.removeEventListener('focus', recheckCv);
+  }, [noSavedCv, recheckCv]);
   const [cv, setCv] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApplyError | null>(null);
@@ -185,10 +197,16 @@ function ApplyForm({
       <fieldset className="cv-source">
         <legend className="label">CV (optional)</legend>
         <label className="cv-source-option">
-          <input type="radio" name="cv-source" checked={source === 'portal'} onChange={() => setSource('portal')} />
+          <input type="radio" name="cv-source" checked={source === 'portal'} disabled={noSavedCv} aria-describedby="cv-portal-hint" onChange={() => setSource('portal')} />
           <span>
             Use my CV from the CV builder
-            <span className="hint">CPDC gets a copy of it as it is today. Later edits do not change it.</span>
+            {noSavedCv ? (
+              <span id="cv-portal-hint" className="hint">
+                You have not saved a CV yet. <a href="/cv" target="_blank" rel="noopener noreferrer">Open the CV builder in a new tab <ExternalLink size={12} aria-hidden="true" /></a> and save it there. Your note here is kept.
+              </span>
+            ) : (
+              <span id="cv-portal-hint" className="hint">CPDC gets a copy of it as it is today. Later edits do not change it.</span>
+            )}
           </span>
         </label>
         <label className="cv-source-option">

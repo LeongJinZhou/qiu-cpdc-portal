@@ -9,7 +9,7 @@ import { Empty, LoadError, Notice, SkeletonLines } from '../ui/parts';
 import { Attendance } from './Attendance';
 import { WorkshopCard } from './WorkshopCard';
 import { WorkshopForm } from './WorkshopForm';
-import type { Workshop } from './types';
+import { workshopFromSearch, type Workshop } from './types';
 import './workshops.css';
 
 type View = { kind: 'list' } | { kind: 'form'; workshop: Workshop | null } | { kind: 'door'; workshop: Workshop };
@@ -25,9 +25,17 @@ export function WorkshopsPage({ me }: { me: Me }) {
   const [changed, setChanged] = useState<Record<number, Workshop>>({});
   const list = useLoad(`workshops-${when}-${page}`, () => apiGet<Paged<Workshop>>('/api/workshops', { when, page }), `workshops-${when}`);
 
+  // A link from another page (?open=<id>) shows that workshop first, wherever it sits in the list.
+  const [openId, setOpenId] = useState<number | null>(() => workshopFromSearch(window.location.search));
+  const opened = useLoad(`workshop-open:${openId ?? 0}`, () => (openId === null ? Promise.resolve(null) : apiGet<Workshop>(`/api/workshops/${openId}`)));
+
   const reload = () => {
     setChanged({});
     list.reload();
+  };
+  const closeOpened = () => {
+    setOpenId(null);
+    window.history.replaceState({}, '', '/workshops');
   };
 
   if (view.kind === 'form') {
@@ -48,7 +56,8 @@ export function WorkshopsPage({ me }: { me: Me }) {
     return <Attendance workshop={view.workshop} csrf={me.csrf_token} onBack={() => { setView({ kind: 'list' }); reload(); }} />;
   }
 
-  const items = list.data?.items.map((w) => changed[w.id] ?? w);
+  const items = list.data?.items.filter((w) => w.id !== openId).map((w) => changed[w.id] ?? w);
+  const pinned = openId !== null && opened.data ? (changed[opened.data.id] ?? opened.data) : null;
   return (
     <>
       <PageHead
@@ -62,6 +71,23 @@ export function WorkshopsPage({ me }: { me: Me }) {
         CPDC talks, clinics and career fairs. RSVP to keep a seat; times are Malaysia time.
       </PageHead>
       {saved && <div className="ws-saved"><Notice tone="ok">{saved}</Notice></div>}
+      {pinned && (
+        <section className="ws-opened" aria-labelledby="ws-opened-h">
+          <div className="row">
+            <h2 id="ws-opened-h" className="small">The workshop you opened</h2>
+            <button type="button" className="btn btn-quiet btn-small" onClick={closeOpened}>Show all workshops</button>
+          </div>
+          <WorkshopCard
+            workshop={pinned}
+            csrf={me.csrf_token}
+            canRsvp={canRsvp}
+            manager={manager}
+            onChanged={(next) => setChanged((c) => ({ ...c, [next.id]: next }))}
+            onEdit={() => { setSaved(null); setView({ kind: 'form', workshop: pinned }); }}
+            onAttendance={() => setView({ kind: 'door', workshop: pinned })}
+          />
+        </section>
+      )}
       <div className="ws-tabs" role="group" aria-label="Show">
         {(['upcoming', 'past'] as const).map((w) => (
           <button key={w} type="button" className="btn btn-small" aria-pressed={when === w} onClick={() => { setWhen(w); setPage(1); }}>

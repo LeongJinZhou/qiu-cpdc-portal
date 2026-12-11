@@ -1,7 +1,7 @@
 // CPDC keeps the skill areas: add, rename, reorder, retire. A retired area leaves the rating form and the pickers
 // but keeps every old rating. Every change is in the audit log (the server writes it).
 import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, Archive } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiGet, apiWrite, useLoad } from '../api';
 import type { Me } from '../auth';
 import { PageHead } from '../shell/Shell';
@@ -18,6 +18,14 @@ export function SkillAreasManage({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const items = fresh ?? load.data?.items ?? null;
+  // The control that gets keyboard focus back once the change is saved (the controls are disabled while it runs).
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    if (!busy && focusAfter.current) {
+      document.getElementById(focusAfter.current)?.focus({ preventScroll: true });
+      focusAfter.current = null;
+    }
+  });
 
   async function run(method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown, done: string) {
     setBusy(true);
@@ -52,7 +60,15 @@ export function SkillAreasManage({ me }: { me: Me }) {
     const ids = active.map((a) => a.id);
     const [id] = ids.splice(index, 1);
     ids.splice(index + by, 0, id);
-    void run('PUT', '/api/skills/manage/order', { ids }, 'Order saved.');
+    // Focus stays on the arrow just used; at the end of the list that arrow is off, so the other one takes it.
+    const target = index + by;
+    const atEnd = by < 0 ? target === 0 : target === active.length - 1;
+    focusAfter.current = `sk-${(by < 0) !== atEnd ? 'up' : 'down'}-${id}`;
+    void run('PUT', '/api/skills/manage/order', { ids }, `${active[index].name} moved ${by < 0 ? 'up' : 'down'}.`);
+  };
+  const act = (focusId: string, method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown, done: string) => {
+    focusAfter.current = focusId;
+    void run(method, path, body, done);
   };
 
   return (
@@ -64,7 +80,9 @@ export function SkillAreasManage({ me }: { me: Me }) {
       <div className="sk-manage">
         <section className="panel panel-pad stack" aria-labelledby="areas-h">
           <h2 id="areas-h">In use <span className="small muted num">({active.length})</span></h2>
-          {message && <Notice tone={message.tone}>{message.text}</Notice>}
+          {/* A polite live region of fixed height: the confirmation is spoken without moving the page or the rows. */}
+          <div className="sk-status small" role="status" aria-live="polite">{message?.tone === 'ok' ? message.text : ''}</div>
+          {message?.tone === 'error' && <Notice tone="error">{message.text}</Notice>}
           <ul className="sk-area-list" aria-busy={busy}>
             {active.map((area, i) => (
               <li key={area.id} className="sk-area-row">
@@ -72,8 +90,14 @@ export function SkillAreasManage({ me }: { me: Me }) {
                   <AreaForm
                     area={area}
                     busy={busy}
-                    onCancel={() => setEditing(null)}
-                    onSave={(name, description) => run('PUT', `/api/skills/manage/${area.id}`, { name, description }, `Renamed to ${name}.`)}
+                    onCancel={() => {
+                      focusAfter.current = `sk-edit-${area.id}`;
+                      setEditing(null);
+                    }}
+                    onSave={(name, description) => {
+                      focusAfter.current = `sk-edit-${area.id}`;
+                      return run('PUT', `/api/skills/manage/${area.id}`, { name, description }, `Renamed to ${name}.`);
+                    }}
                   />
                 ) : (
                   <>
@@ -83,20 +107,21 @@ export function SkillAreasManage({ me }: { me: Me }) {
                       <Usage area={area} />
                     </div>
                     <div className="sk-tools">
-                      <button type="button" className="btn btn-quiet btn-small" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${area.name} up`}>
+                      <button type="button" className="btn btn-quiet btn-small" id={`sk-up-${area.id}`} disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={`Move ${area.name} up`}>
                         <ArrowUp size={15} aria-hidden="true" />
                       </button>
-                      <button type="button" className="btn btn-quiet btn-small" disabled={busy || i === active.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${area.name} down`}>
+                      <button type="button" className="btn btn-quiet btn-small" id={`sk-down-${area.id}`} disabled={busy || i === active.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${area.name} down`}>
                         <ArrowDown size={15} aria-hidden="true" />
                       </button>
-                      <button type="button" className="btn btn-quiet btn-small" disabled={busy} onClick={() => setEditing(area.id)} aria-label={`Edit ${area.name}`}>
+                      <button type="button" className="btn btn-quiet btn-small" id={`sk-edit-${area.id}`} disabled={busy} onClick={() => setEditing(area.id)} aria-label={`Edit ${area.name}`}>
                         <Pencil size={15} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
+                        id={`sk-retire-${area.id}`}
                         className="btn btn-small"
                         disabled={busy || active.length <= 1}
-                        onClick={() => void run('PATCH', `/api/skills/manage/${area.id}`, { retired: true }, `${area.name} is retired. Its old ratings stay.`)}
+                        onClick={() => act(`sk-restore-${area.id}`, 'PATCH', `/api/skills/manage/${area.id}`, { retired: true }, `${area.name} is retired. Its old ratings stay.`)}
                         aria-label={`Retire ${area.name}`}
                       >
                         <Archive size={15} aria-hidden="true" /> Retire
@@ -120,9 +145,10 @@ export function SkillAreasManage({ me }: { me: Me }) {
                     <div className="sk-tools">
                       <button
                         type="button"
+                        id={`sk-restore-${area.id}`}
                         className="btn btn-small"
                         disabled={busy}
-                        onClick={() => void run('PATCH', `/api/skills/manage/${area.id}`, { retired: false }, `${area.name} is back in use.`)}
+                        onClick={() => act(`sk-retire-${area.id}`, 'PATCH', `/api/skills/manage/${area.id}`, { retired: false }, `${area.name} is back in use.`)}
                         aria-label={`Bring back ${area.name}`}
                       >
                         <RotateCcw size={15} aria-hidden="true" /> Bring back
@@ -134,7 +160,13 @@ export function SkillAreasManage({ me }: { me: Me }) {
             </>
           )}
         </section>
-        <AddForm busy={busy} onAdd={(name, description) => run('POST', '/api/skills/manage', { name, description }, `${name} is added at the end of the list.`)} />
+        <AddForm
+          busy={busy}
+          onAdd={(name, description) => {
+            focusAfter.current = 'sk-new-name';
+            return run('POST', '/api/skills/manage', { name, description }, `${name} is added at the end of the list.`);
+          }}
+        />
       </div>
     </>
   );

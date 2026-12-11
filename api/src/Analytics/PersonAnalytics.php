@@ -244,6 +244,8 @@ final class PersonAnalytics
                 . ' ORDER BY confirmed_at DESC',
                 [$userId]
             ),
+            // The date the profile shows ("Now"), for when no confirmation row exists to list.
+            'profile_confirmed_at' => $confirmedAt === null ? null : (string) $confirmedAt,
             'confirmation_overdue' => $confirmedAt === null || (string) $confirmedAt < $cutoff,
             'confirm_days' => $this->confirmDays,
             'network_visible' => $visible !== null && (bool) $visible['visible'],

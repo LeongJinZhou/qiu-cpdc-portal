@@ -16,7 +16,12 @@ type Filters = { q: string; type: string; state: string; specialization: string 
 const NO_FILTERS: Filters = { q: '', type: '', state: '', specialization: '' };
 
 export function JobsPage({ me, go }: { me: Me; go: (to: string) => void }) {
-  const [tab, setTab] = useState<'open' | 'mine'>('open');
+  // The tab lives in the address (?tab=mine), so coming back from a CV copy lands on My applications.
+  const [tab, setTabState] = useState<'open' | 'mine'>(() => (new URLSearchParams(window.location.search).get('tab') === 'mine' ? 'mine' : 'open'));
+  const setTab = (next: 'open' | 'mine') => {
+    setTabState(next);
+    window.history.replaceState({}, '', next === 'mine' ? '/jobs?tab=mine' : '/jobs');
+  };
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);

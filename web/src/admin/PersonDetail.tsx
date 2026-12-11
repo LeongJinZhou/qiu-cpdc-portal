@@ -3,7 +3,7 @@
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { apiGet, apiPatch, apiWrite, useLoad } from '../api';
-import { PrintHeader } from '../analytics/PrintHeader';
+import { PrintButton, PrintHeader } from '../analytics/PrintHeader';
 import { Person360 } from '../analytics/Person360';
 import { ROLE_LABEL, can, type Me, type Role } from '../auth';
 import { STATUS_LABEL, dateLabel, monthLabel, type Profile } from '../profile/types';
@@ -40,6 +40,9 @@ export function PersonDetail({ me, id, go }: { me: Me; id: number; go: (to: stri
                 )}
               </div>
             </div>
+            {can(me, 'analytics.view') && (p.role === 'student' || p.role === 'alumni') && (
+              <div className="profile-head-print"><PrintButton label="Print" /></div>
+            )}
           </div>
           <div className="profile-grid">
             <div className="panel panel-pad">

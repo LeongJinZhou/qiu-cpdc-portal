@@ -119,6 +119,16 @@ export function toBody(draft: Draft, submit: boolean) {
   return { programme: draft.programme, semester: draft.semester, answers: draft.answers, comments, submit };
 }
 
+/** What the server writes in place of a faculty or programme of a group too small to show (SurveyPrivacy::SMALL). */
+export const SMALL_GROUP = 'Small group';
+
+/** The "where from" line of a comment: Small group appears once; `hidden` is true when something was masked. */
+export function commentWhere(faculty: string | null, programme: string | null): { text: string; hidden: boolean } {
+  const parts = [faculty, programme].filter((p): p is string => Boolean(p));
+  const shown = parts.filter((p, i) => !(p === SMALL_GROUP && parts.indexOf(p) < i));
+  return { text: shown.join(' · ') || 'Faculty not given', hidden: parts.includes(SMALL_GROUP) };
+}
+
 /** A mean as text with two decimals, or a dash. */
 export function meanText(mean: number | null | undefined): string {
   return mean === null || mean === undefined ? '-' : mean.toFixed(2);

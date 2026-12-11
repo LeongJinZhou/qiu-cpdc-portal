@@ -254,14 +254,31 @@
   border-style: dashed;
 }
 
+.sv-choice-label {
+  overflow-wrap: normal; /* a label breaks only between words, never inside one */
+  word-break: normal;
+  hyphens: none;
+}
+
+/* On a phone the choices stack, one per line: the number, then its label in full. */
 @media (max-width: 480px) {
+  .sv-scale,
   .sv-scale-na {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr;
+  }
+
+  .sv-choice {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 12px;
+    text-align: left;
+    gap: 8px;
   }
 
   .sv-choice-label {
-    font-size: 0.75rem;
-    overflow-wrap: anywhere;
+    font-size: 0.875rem;
   }
 }
 
@@ -357,6 +374,9 @@
 }
 
 .sv-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   border: 0;
   background: none;
   padding: 0;

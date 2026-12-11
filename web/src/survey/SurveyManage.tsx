@@ -6,7 +6,7 @@ import { apiGet, apiWrite, useLoad } from '../api';
 import type { Me } from '../auth';
 import { PageHead } from '../shell/Shell';
 import { Empty, errorText, LoadError, Notice, SkeletonLines, Spinner } from '../ui/parts';
-import { meanText, type ManagedCycle, type RateRow, type Report } from './types';
+import { commentWhere, meanText, type ManagedCycle, type RateRow, type Report } from './types';
 import './survey.css';
 
 const STATUS_BADGE: Record<ManagedCycle['status'], string> = { draft: 'badge', open: 'badge badge-ok', closed: 'badge badge-warn' };
@@ -305,13 +305,19 @@ function Comments({ id, sectionKey, label }: { id: number; sectionKey: string; l
             <ShieldCheck size={14} aria-hidden="true" /> {label}. No names; this reading is logged.
           </p>
           {state.items.length === 0 && <p className="small muted">No comments.</p>}
+          {state.items.some((c) => commentWhere(c.faculty, c.programme).hidden) && (
+            <p className="small muted">Faculty or programme hidden to protect a small group.</p>
+          )}
           <ul className="sv-comment-list">
-            {state.items.map((c, i) => (
-              <li key={i}>
-                <p>{c.text}</p>
-                <span className="small muted">{[c.faculty, c.programme].filter(Boolean).join(' · ') || 'Faculty not given'}</span>
-              </li>
-            ))}
+            {state.items.map((c, i) => {
+              const where = commentWhere(c.faculty, c.programme);
+              return (
+                <li key={i}>
+                  <p>{c.text}</p>
+                  <span className="small muted">{where.text}</span>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

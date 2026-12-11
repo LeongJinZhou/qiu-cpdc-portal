@@ -35,7 +35,7 @@ export function PractiseButton({
   }
 
   return (
-    <span className="stack" style={{ gap: 6 }}>
+    <span className="stack" style={{ gap: 6, alignItems: 'flex-start' }}>
       <button type="button" className={`btn${small ? ' btn-small' : ''}`} disabled={busy} onClick={() => void start()} aria-label={`Practise for this interview: ${jobTitle}`}>
         {busy ? <Spinner size={14} /> : <MessagesSquare size={15} aria-hidden="true" />} Practise for this interview
       </button>

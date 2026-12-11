@@ -554,3 +554,16 @@
   }
 }
 /* --- slice A (end) --- */
+
+/* The job title in My applications is a link: at least 24px tall (WCAG 2.2 AA). */
+.table .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  text-align: left;
+}
+
+/* Dates in My applications never break across two lines. */
+.table .nowrap {
+  white-space: nowrap;
+}

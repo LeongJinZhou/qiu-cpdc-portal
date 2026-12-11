@@ -46,14 +46,16 @@ final class CvSnapshot
     /**
      * The snapshot of one application in the organisation, or null when it has none.
      *
-     * @return array{application_id: int, user_id: int, captured_at: string, profile: mixed, cv: mixed}|null
+     * @return array{application_id: int, user_id: int, job_title: string, captured_at: string, profile: mixed,
+     *     cv: mixed}|null
      * @throws ApiError 404 when the application is not in the organisation (or, with $ownerId, not that person's)
      */
     public function find(int $org, int $applicationId, ?int $ownerId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, user_id, cv_snapshot_json, cv_snapshot_at FROM job_application'
-            . ' WHERE id = ? AND organisation_id = ? AND (? IS NULL OR user_id = ?)'
+            'SELECT a.id, a.user_id, a.cv_snapshot_json, a.cv_snapshot_at, j.title FROM job_application a'
+            . ' JOIN job_posting j ON j.id = a.job_id'
+            . ' WHERE a.id = ? AND a.organisation_id = ? AND (? IS NULL OR a.user_id = ?)'
         );
         $stmt->execute([$applicationId, $org, $ownerId, $ownerId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -69,6 +71,7 @@ final class CvSnapshot
         return [
             'application_id' => (int) $row['id'],
             'user_id' => (int) $row['user_id'],
+            'job_title' => (string) $row['title'],
             'captured_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime((string) $row['cv_snapshot_at'] . ' UTC')),
             'profile' => $data['profile'] ?? null,
             'cv' => $data['cv'] ?? null,

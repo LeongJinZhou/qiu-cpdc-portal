@@ -49,7 +49,7 @@ export function SurveyPage({ me, go }: { me: Me; go: (to: string) => void }) {
               {c.my_status === 'draft' && <span className="badge badge-warn">Draft saved</span>}
               {!c.is_open && c.my_status !== 'submitted' && <span className="badge">Closed</span>}
               {(c.is_open || c.my_status === 'submitted') && (
-                <button type="button" className={`btn btn-small${c.my_status === 'submitted' ? '' : ' btn-primary'}`} onClick={() => setOpenId(c.id)}>
+                <button type="button" className={`btn btn-small${c.my_status === 'submitted' ? '' : ' btn-primary'}`} onClick={() => setOpenId(c.id)} aria-label={`${c.my_status === 'submitted' ? 'View receipt' : c.my_status === 'draft' ? 'Continue' : 'Start'}: ${c.title}`}>
                   {c.my_status === 'submitted' ? 'View receipt' : c.my_status === 'draft' ? 'Continue' : 'Start'}
                 </button>
               )}
@@ -123,7 +123,8 @@ function Wizard({ view, form, csrf, go }: { view: ResponseView; form: SurveyForm
   const [done, setDone] = useState<SurveyResponse | null>(null);
   const top = useRef<HTMLDivElement>(null);
   // After a step change, focus moves to the new step's heading, so a screen reader starts reading the new step.
-  const focusHeading = useRef(false);
+  // The wizard opens with the focus on its first step heading too (the student pressed Start or Continue).
+  const focusHeading = useRef(true);
   useEffect(() => {
     if (!focusHeading.current) return;
     focusHeading.current = false;

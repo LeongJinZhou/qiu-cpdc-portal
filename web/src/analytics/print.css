@@ -83,6 +83,36 @@
     break-inside: avoid;
   }
 
+  /* A wide table fits the sheet: equal columns, smaller type, headers and cells wrap inside their column. */
+  .print-report .table {
+    table-layout: fixed;
+    font-size: 8.5pt;
+  }
+
+  .print-report .table th,
+  .print-report .table td {
+    padding: 4pt 5pt;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: none;
+  }
+
+  /* A rate cell (bar and percent) shrinks with its column; screen minimum widths do not apply on paper. */
+  .print-report .an-section td:first-child {
+    min-width: 0;
+  }
+
+  .print-report .an-section .rate,
+  .print-report .rate {
+    display: flex;
+    min-width: 0;
+    gap: 4pt;
+  }
+
+  .print-report .rate-bar {
+    min-width: 10pt;
+  }
+
   .print-report a {
     color: inherit;
     text-decoration: none;

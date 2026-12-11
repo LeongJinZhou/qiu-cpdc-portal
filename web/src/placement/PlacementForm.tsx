@@ -115,13 +115,16 @@ export function PlacementForm({
   const setCompany = (value: string) => setDraft((d) => ({ ...d, company: value, employer_id: null }));
 
   // An employer of CPDC's list: its name is the company, and the placement is linked to it.
-  const pickEmployer = (e: EmployerChoice) =>
+  const pickEmployer = (e: EmployerChoice) => {
     setDraft((d) => ({
       ...d,
       company: e.name,
       employer_id: e.id,
       business_nature: e.industry && businessNatures.includes(e.industry) ? e.industry : d.business_nature,
     }));
+    // The pick button leaves the list once linked: keyboard focus goes back to the Company field.
+    document.getElementById('pl-company')?.focus();
+  };
 
   // A company earlier interns sent: take its name and address in one tap.
   const useCompany = (c: KnownCompany) =>

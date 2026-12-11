@@ -1,5 +1,5 @@
 // One practice session: each question with its answer box, then the coach's feedback.
-import { ArrowLeft, Lightbulb, Sparkles } from 'lucide-react';
+import { ArrowLeft, Lightbulb, MessageSquareText } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ApiFailure, apiGet, apiWrite, useLoad } from '../api';
 import type { Me } from '../auth';
@@ -103,7 +103,7 @@ function AnswerForm({ me, sessionId, item, status, onAnswered }: { me: Me; sessi
       {error && <Notice tone="error">{error}</Notice>}
       <div className="row">
         <button type="submit" className="btn btn-primary" disabled={sending || left <= 0}>
-          {sending ? <Spinner /> : <Sparkles size={16} aria-hidden="true" />}
+          {sending ? <Spinner /> : <MessageSquareText size={16} aria-hidden="true" />}
           {sending ? 'Reading your answer' : 'Get feedback'}
         </button>
         <span className="small muted num">{Math.max(0, left)} feedback {left === 1 ? 'answer' : 'answers'} left today</span>

@@ -67,6 +67,13 @@ export function dayLabel(iso: string): string {
   return new Date(iso).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: ZONE });
 }
 
+/** The workshop id of "?open=<id>": a positive whole number, else none. */
+export function workshopFromSearch(search: string): number | null {
+  const raw = new URLSearchParams(search).get('open');
+  const id = raw !== null && /^[0-9]+$/.test(raw) ? Number(raw) : 0;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 /** "10:00 am" in Malaysia time. */
 export function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit', timeZone: ZONE });

@@ -34,6 +34,7 @@
 .profile-head .meta a {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: 5px;
 }
 
@@ -59,6 +60,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+  align-items: start; /* a select beside a field with a hint keeps its own height */
 }
 
 @media (max-width: 560px) {

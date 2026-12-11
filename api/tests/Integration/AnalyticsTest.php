@@ -187,4 +187,14 @@ final class AnalyticsTest extends HttpTestCase
             "SELECT COUNT(*) FROM audit_log WHERE action = 'person.analytics_view'"
         ));
     }
+
+    public function testTheEmploymentHistoryCarriesTheProfilesConfirmedDateWhenThereAreNoConfirmationRows(): void
+    {
+        $ids = $this->seedPeople();
+        $this->pdo->exec('DELETE FROM job_confirmation WHERE user_id = ' . $ids['alumna']);
+        $this->signInAs('admin', 'admin');
+        $alumna = $this->body($this->send('GET', '/api/people/' . $ids['alumna'] . '/analytics'));
+        $this->assertSame([], $alumna['alumni']['confirmations']);
+        $this->assertNotNull($alumna['alumni']['profile_confirmed_at'], 'the "Now" panel shows this same date');
+    }
 }

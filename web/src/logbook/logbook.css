@@ -152,6 +152,19 @@
   transition: width 500ms var(--ease-out);
 }
 
+/* The student's name is a link on phones too: at least 24px tall (WCAG 2.2 AA). */
+.table .person-name {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The supervisor's email may wrap, so the table fits its box and the View button is never cut off. */
+.it-company {
+  overflow-wrap: anywhere;
+  min-width: 160px;
+}
+
 .lb-mini {
   display: grid;
   grid-template-columns: auto minmax(60px, 1fr);

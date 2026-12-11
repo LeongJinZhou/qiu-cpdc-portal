@@ -67,6 +67,8 @@ export interface PersonView {
   survey: { cycle: string; status: string } | null;
   alumni: {
     confirmations: { employment_status: EmploymentStatus; title: string | null; company: string | null; confirmed_at: string }[];
+    /** The profile's own confirmed date, shown when no confirmation row is listed. */
+    profile_confirmed_at: string | null;
     confirmation_overdue: boolean; confirm_days: number; network_visible: boolean; mentor_active: boolean; mentor_matches: number;
   } | null;
 }

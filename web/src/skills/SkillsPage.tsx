@@ -205,7 +205,7 @@ function BuildSkills({ areas, growth }: { areas: SkillArea[]; growth: Record<str
                 {g.attended.length > 0 && (
                   <div className="sk-build-group">
                     <span className="small muted">Attended</span>
-                    <ul>{g.attended.map((w) => <li key={w.id} className="done">{w.title} <span className="small muted num">{dayLabel(w.starts_at)}</span></li>)}</ul>
+                    <ul>{g.attended.map((w) => <li key={w.id} className="done"><a href={`/workshops?open=${w.id}`}>{w.title}</a> <span className="small muted num">{dayLabel(w.starts_at)}</span></li>)}</ul>
                   </div>
                 )}
                 {g.upcoming.length > 0 && (
@@ -213,7 +213,7 @@ function BuildSkills({ areas, growth }: { areas: SkillArea[]; growth: Record<str
                     <span className="small muted">Coming up</span>
                     <ul>
                       {g.upcoming.map((w) => (
-                        <li key={w.id}><a href="/workshops">{w.title}</a> <span className="small muted num">{dayLabel(w.starts_at)}</span></li>
+                        <li key={w.id}><a href={`/workshops?open=${w.id}`}>{w.title}</a> <span className="small muted num">{dayLabel(w.starts_at)}</span></li>
                       ))}
                     </ul>
                   </div>

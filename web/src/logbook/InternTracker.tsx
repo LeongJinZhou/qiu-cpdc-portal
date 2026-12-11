@@ -100,7 +100,7 @@ function LogbookProgress({ go, withHead = true }: { go: (to: string) => void; wi
                       <PersonName name={r.display_name} linkedinUrl={r.linkedin_url} photo={r.picture_url} />
                       <div className="small muted num" style={{ marginLeft: 42 }}>{r.matric_no ?? r.department ?? ''}</div>
                     </td>
-                    <td className="small">
+                    <td className="small it-company">
                       {r.company}
                       <div className="muted">{r.supervisor_name}</div>
                       <div className="muted">{r.supervisor_email}</div>

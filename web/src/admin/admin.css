@@ -52,6 +52,16 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 14px;
+  min-height: 24px; /* WCAG 2.2 AA minimum tap target */
   font-size: 0.9rem;
   text-decoration: none;
+}
+
+/* The Print button sits at the right of the person head and drops under it on a narrow phone. */
+.profile-head {
+  flex-wrap: wrap;
+}
+
+.profile-head-print {
+  margin-left: auto;
 }

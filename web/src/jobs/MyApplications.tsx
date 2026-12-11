@@ -40,18 +40,20 @@ export function MyApplications({ me, onOpen, go }: { me: Me; onOpen: (jobId: num
                   </td>
                   <td>
                     <span className={applicationTone(a.status)}>{APPLICATION_LABEL[a.status]}</span>
-                    <div className="small muted num">since {dateLabel(a.status_changed_at)}</div>
+                    {dateLabel(a.status_changed_at) !== dateLabel(a.created_at) && (
+                      <div className="small muted num nowrap">since {dateLabel(a.status_changed_at)}</div>
+                    )}
                   </td>
-                  <td className="small num" data-label="Applied">{dateLabel(a.created_at)}</td>
-                  <td className="small num" data-label="Closes">{dayLabel(a.closing_date)}</td>
-                  <td>
+                  <td className="small num nowrap" data-label="Applied">{dateLabel(a.created_at)}</td>
+                  <td className="small num nowrap" data-label="Closes">{dayLabel(a.closing_date)}</td>
+                  <td className="nowrap">
                     {a.has_portal_cv && (
-                      <button type="button" className="btn btn-quiet btn-small" onClick={() => go(`/application-cv/${a.id}`)} aria-label={`View the CV sent for ${a.title}`}>
-                        <FileText size={15} aria-hidden="true" /> CV
+                      <button type="button" className="btn btn-small" onClick={() => go(`/application-cv/${a.id}`)} aria-label={`View the CV sent for ${a.title}`}>
+                        <FileText size={15} aria-hidden="true" /> View CV
                       </button>
                     )}
                     {a.cv_name && (
-                      <a className="btn btn-quiet btn-small" href={`/api/applications/${a.id}/cv`} download aria-label={`Download the CV sent for ${a.title}`}>
+                      <a className="btn btn-small" href={`/api/applications/${a.id}/cv`} download aria-label={`Download the CV sent for ${a.title}`}>
                         <Download size={15} aria-hidden="true" />
                       </a>
                     )}

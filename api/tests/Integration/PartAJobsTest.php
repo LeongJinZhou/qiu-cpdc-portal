@@ -95,6 +95,7 @@ final class PartAJobsTest extends ModuleTestCase
 
         $own = $this->body($this->send('GET', "/api/applications/$id/cv-view"));
         $this->assertSame('Headline when applying', $own['cv']['headline']);
+        $this->assertSame('Data Intern', $own['job_title'], 'the page names the job');
         $this->assertSame('Fake Student', $own['profile']['display_name']);
         $this->assertSame($id, $own['application_id']);
         $this->assertArrayNotHasKey('google_sub', $own['profile']);

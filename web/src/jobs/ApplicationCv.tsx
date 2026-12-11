@@ -13,6 +13,7 @@ import './jobs.css';
 
 interface CvView {
   application_id: number;
+  job_title: string;
   captured_at: string;
   profile: CvProfile;
   cv: CvContent;
@@ -44,7 +45,7 @@ export function ApplicationCv({ id, back, go }: { id: number; back: string; go: 
   return (
     <div className="application-cv">
       <PageHead
-        title="CV sent with an application"
+        title={`CV sent for ${load.data.job_title}`}
         actions={
           <>
             {backButton}

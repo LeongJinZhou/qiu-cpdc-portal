@@ -165,6 +165,8 @@ export function App() {
   // part A: the portal CV sent with an application (the API decides who may read it)
   const applicationCv = /^\/application-cv\/(\d+)$/.exec(path)?.[1];
   const applicationCvNav = can(me, 'jobs.manage') ? '/employers' : can(me, 'jobs.browse') ? '/jobs' : null;
+  // Back goes to the tab the CV was opened from: a student's list of applications.
+  const applicationCvBack = applicationCvNav === '/jobs' ? '/jobs?tab=mine' : applicationCvNav;
   const showApplicationCv = applicationCv !== undefined && applicationCvNav !== null;
   if (page === null && path !== home && !showApplicationCv) {
     window.history.replaceState({}, '', home);
@@ -182,7 +184,7 @@ export function App() {
   if (showApplicationCv) {
     return (
       <Shell me={me} path={applicationCvNav} go={go} onSignOut={handleSignOut}>
-        <ApplicationCv key={applicationCv} id={Number(applicationCv)} back={applicationCvNav} go={go} />
+        <ApplicationCv key={applicationCv} id={Number(applicationCv)} back={applicationCvBack ?? applicationCvNav} go={go} />
       </Shell>
     );
   }

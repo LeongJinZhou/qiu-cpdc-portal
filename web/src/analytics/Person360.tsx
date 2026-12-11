@@ -5,7 +5,6 @@ import { apiGet, useLoad } from '../api';
 import { STATUS_LABEL, dateLabel } from '../profile/types';
 import { LoadError, SkeletonLines } from '../ui/parts';
 import './analytics.css';
-import { PrintButton } from './PrintHeader';
 import { ringgit, type PersonView } from './types';
 
 const APP_LABEL: Record<string, string> = {
@@ -21,7 +20,6 @@ export function Person360({ id }: { id: number }) {
   if (!v) return <SkeletonLines lines={6} />;
   return (
     <div className="stack" style={{ gap: 18, marginTop: 18 }}>
-      <div className="row no-print"><PrintButton label="Print 360 view" /></div>
       <section className="panel panel-pad an-section" aria-labelledby="p360-ready">
         <h2 id="p360-ready">Career readiness</h2>
         <ul className="checklist">
@@ -176,7 +174,9 @@ function AlumniPanel({ alumni: a }: { alumni: NonNullable<PersonView['alumni']> 
     <section className="panel panel-pad an-section" aria-labelledby="p360-tracer">
       <h2 id="p360-tracer">Employment history</h2>
       {a.confirmation_overdue && <p className="small"><span className="badge badge-warn">Confirmation overdue</span> Not confirmed in the last {a.confirm_days} days.</p>}
-      {a.confirmations.length === 0 ? <p className="muted small">Never confirmed.</p> : (
+      {a.confirmations.length === 0 ? (
+        <p className="muted small">{a.profile_confirmed_at ? `Confirmed ${dateLabel(a.profile_confirmed_at)}.` : 'Never confirmed.'}</p>
+      ) : (
         <ol className="timeline">
           {a.confirmations.map((c) => (
             <li key={c.confirmed_at}>

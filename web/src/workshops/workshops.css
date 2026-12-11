@@ -16,6 +16,12 @@
   margin-bottom: 16px;
 }
 
+.ws-opened {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
 .ws-list {
   display: grid;
   gap: 14px;

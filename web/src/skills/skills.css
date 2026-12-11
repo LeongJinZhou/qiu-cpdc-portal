@@ -281,8 +281,16 @@
   border-top: 0;
 }
 
-.sk-area-row.is-retired {
-  opacity: 0.7;
+/* Retired rows are quieter by colour, never by opacity: the text keeps its 4.5:1 contrast. */
+.sk-area-row.is-retired strong {
+  color: var(--muted);
+  font-weight: 550;
+}
+
+/* The saved confirmation sits in a line of its own height, so it never pushes the list down. */
+.sk-status {
+  min-height: 1.5em;
+  color: var(--ok);
 }
 
 .sk-area-row .sk-tools {
