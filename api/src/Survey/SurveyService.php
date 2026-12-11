@@ -299,8 +299,10 @@ final class SurveyService
         }
         $this->cycle($admin['organisation_id'], $id);
         $out = [];
-        // part C: programme and semester are hidden for a group of fewer than five who sent a response
-        foreach (SurveyPrivacy::mask($this->submitted($admin['organisation_id'], $id)) as $s) {
+        // part C: small groups are hidden (SurveyPrivacy); the order is shuffled so it says nothing about who wrote
+        $responses = SurveyPrivacy::mask($this->submitted($admin['organisation_id'], $id));
+        shuffle($responses);
+        foreach ($responses as $s) {
             if (isset($s['comments'][$key])) {
                 $out[] = ['faculty' => $s['faculty'], 'programme' => $s['programme'], 'semester' => $s['semester'],
                     'text' => $s['comments'][$key]];
@@ -323,10 +325,13 @@ final class SurveyService
         $items = array_keys(SurveyForm::items());
         $texts = SurveyForm::textKeys();
         $rows = [];
-        // part C: programme and semester are hidden for a group of fewer than five who sent a response
-        foreach (SurveyPrivacy::mask($this->submitted($admin['organisation_id'], $id)) as $s) {
-            $row = [$s['id'], WorkshopTime::readable($s['submitted_at'], $this->zone), $s['faculty'], $s['programme'],
-                $s['small'] ? SurveyPrivacy::SMALL : $s['semester']];
+        // part C: small groups are hidden (SurveyPrivacy). No response id and no time of day, and the rows are
+        // shuffled: each of those could tie a row to a known student.
+        $responses = SurveyPrivacy::mask($this->submitted($admin['organisation_id'], $id));
+        shuffle($responses);
+        foreach ($responses as $n => $s) {
+            $row = [$n + 1, substr(WorkshopTime::readable($s['submitted_at'], $this->zone), 0, 10), $s['faculty'],
+                $s['programme'], $s['small'] ? SurveyPrivacy::SMALL : $s['semester']];
             foreach ($items as $key) {
                 $value = $s['answers'][$key] ?? '';
                 $row[] = $value === SurveyForm::NA ? 'N/A' : $value;
@@ -337,7 +342,7 @@ final class SurveyService
             $rows[] = $row;
         }
         Audit::log($this->pdo, $admin, 'survey.export', "survey_cycle:$id", ['rows' => count($rows)]);
-        $header = ['Response', 'Submitted (Malaysia time)', 'Faculty', 'Programme', 'Semester', ...$items,
+        $header = ['No.', 'Submitted on (Malaysia date)', 'Faculty', 'Programme', 'Semester', ...$items,
             ...array_map(static fn (string $k): string => "comment_$k", $texts)];
 
         return ['filename' => 'survey-' . str_replace('/', '-', (string) $cycle['academic_year']) . "-$id.csv",

@@ -303,7 +303,8 @@ final class PartCGrowthTest extends ModuleTestCase
     {
         $application = $this->applyTo('=Data Intern');
         $this->signInAs('admin', 'admin');
-        $this->assertSame(204, $this->setStatus($application, 'shortlisted')->status);
+        // Part A: a status change answers 200 with {changed, placement, emailed}.
+        $this->assertSame(200, $this->setStatus($application, 'shortlisted')->status);
         $csv = $this->send('GET', '/api/analytics/export', '', ['report' => 'jobs']);
         $this->assertSame(200, $csv->status, $csv->body);
         $disposition = implode('', (array) $csv->headers['Content-Disposition']);

@@ -65,6 +65,28 @@ final class SurveyPrivacyTest extends HttpTestCase
         $this->assertSame(4, substr_count($csv->body, '"Small group","Small group"'));
     }
 
+    public function testASmallGroupLosesItsFacultyTimeAndIdSoItCannotBeWorkedOut(): void
+    {
+        $this->respond(5, 2);
+        $items = $this->body($this->send(
+            'GET',
+            "/api/surveys/manage/{$this->cycle}/comments",
+            '',
+            ['section' => 'skills']
+        ))['items'];
+        $small = array_values(array_filter($items, static fn (array $i): bool => $i['programme'] === 'Small group'));
+        $this->assertSame(
+            ['Small group', 'Small group'],
+            array_column($small, 'faculty'),
+            'two hidden rows in one faculty would point to the two outside the big group'
+        );
+        $csv = $this->send('GET', "/api/surveys/manage/{$this->cycle}/export");
+        $lines = explode("\r\n", trim($csv->body));
+        $this->assertStringStartsWith("\u{FEFF}\"No.\",\"Submitted on (Malaysia date)\"", $lines[0]);
+        $this->assertMatchesRegularExpression('/^"\d+","\d{4}-\d{2}-\d{2}","/', $lines[1], 'date only, no time');
+        $this->assertSame(2, substr_count($csv->body, '"Small group","Small group","Small group"'));
+    }
+
     public function testAGroupOfFourBecomesVisibleOnlyWhenAFifthSendsAResponse(): void
     {
         $this->respond(4, 0);

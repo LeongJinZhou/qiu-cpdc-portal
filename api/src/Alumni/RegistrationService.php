@@ -119,6 +119,9 @@ final class RegistrationService
      */
     private function mergeInto(array $admin, int $pendingId, int $studentId, ?string $faculty): void
     {
+        $role = $this->pdo->prepare('SELECT role FROM `user` WHERE id = ? FOR UPDATE');
+        $role->execute([$studentId]);
+        $wasAlumnus = $role->fetchColumn() === 'alumni';
         $this->pdo->prepare('DELETE FROM linkedin_account WHERE user_id = ?')->execute([$studentId]);
         $this->pdo->prepare('UPDATE linkedin_account SET user_id = ? WHERE user_id = ?')
             ->execute([$studentId, $pendingId]);
@@ -136,6 +139,9 @@ final class RegistrationService
         )->execute([$pendingId, $faculty, $studentId]);
         $this->pdo->prepare('UPDATE graduate_registration SET user_id = NULL WHERE user_id = ?')->execute([$pendingId]);
         $this->pdo->prepare("DELETE FROM `user` WHERE id = ? AND role = 'pending'")->execute([$pendingId]);
+        if (!$wasAlumnus) {
+            InternshipJob::record($this->pdo, $admin, $studentId); // offered a job by the internship company
+        }
     }
 
     /** @return array<string, mixed> */

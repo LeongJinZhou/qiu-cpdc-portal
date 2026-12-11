@@ -53,6 +53,38 @@ final class WorkshopsTest extends HttpTestCase
             ->fetchColumn());
     }
 
+    private function questions(): int
+    {
+        return (int) $this->sql("SHOW SESSION STATUS LIKE 'Questions'")->fetchColumn(1);
+    }
+
+    public function testTheListReadsSkillAreasOnceNotOncePerWorkshop(): void
+    {
+        $areas = array_map('intval', $this->sql(
+            'SELECT id FROM skill_area WHERE organisation_id = 1 ORDER BY id LIMIT 2'
+        )->fetchAll(\PDO::FETCH_COLUMN));
+        $first = $this->createWorkshop(['skill_area_ids' => [$areas[0]]]);
+        $this->signInAs('student', 'student');
+        $this->send('GET', '/api/workshops'); // warm up: session and settings reads
+        $before = $this->questions();
+        $this->send('GET', '/api/workshops');
+        $one = $this->questions() - $before;
+
+        $second = $this->createWorkshop(['skill_area_ids' => $areas]);
+        $this->createWorkshop(['title' => 'Third', 'skill_area_ids' => []]);
+        $this->createWorkshop(['title' => 'Fourth', 'skill_area_ids' => [$areas[1]]]);
+        $this->signInAs('student', 'student');
+        $this->send('GET', '/api/workshops');
+        $before = $this->questions();
+        $list = $this->body($this->send('GET', '/api/workshops'));
+        $four = $this->questions() - $before;
+
+        $this->assertSame($one, $four, 'the number of queries does not grow with the number of workshops');
+        $byId = array_column($list['items'], 'skill_areas', 'id');
+        $this->assertCount(1, $byId[$first]);
+        $this->assertCount(2, $byId[$second]);
+    }
+
     public function testOnlyCpdcManagesWorkshops(): void
     {
         $id = $this->createWorkshop();

@@ -133,6 +133,11 @@
   color: var(--muted);
 }
 
+/* Inside a list item the item's own 3px gap spaces the lines; the extra margin made one gap uneven. */
+.job-item .job-item-meta {
+  margin-top: 0;
+}
+
 .job-item-meta > span {
   display: inline-flex;
   align-items: center;

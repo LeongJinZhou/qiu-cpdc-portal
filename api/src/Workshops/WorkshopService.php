@@ -81,9 +81,12 @@ final class WorkshopService
             . " WHERE $where ORDER BY $order LIMIT " . $page->perPage . ' OFFSET ' . $page->offset()
         );
         $stmt->execute([$user['id'], ...$args]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $ids = array_values(array_map(static fn (array $r): int => (int) $r['id'], $rows));
+        $areas = (new SkillLinks($this->pdo))->forWorkshops($ids);
         $items = array_values(array_map(
-            fn (array $row): array => $this->present($row, $user, $manager, $now),
-            $stmt->fetchAll(PDO::FETCH_ASSOC)
+            fn (array $row): array => $this->present($row, $user, $manager, $now, $areas[(int) $row['id']] ?? []),
+            $rows
         ));
 
         return $page->envelope($items, (int) $count->fetchColumn());
@@ -95,7 +98,15 @@ final class WorkshopService
      */
     public function get(array $user, bool $manager, int $id, int $now): array
     {
-        return $this->present($this->row($user, $manager, $id), $user, $manager, $now);
+        $row = $this->row($user, $manager, $id);
+
+        return $this->present(
+            $row,
+            $user,
+            $manager,
+            $now,
+            (new SkillLinks($this->pdo))->forWorkshops([$id])[$id] ?? []
+        );
     }
 
     /**
@@ -474,9 +485,10 @@ final class WorkshopService
      *
      * @param array<string, mixed> $row
      * @param User $user
+     * @param list<array{id: int, name: string}> $skillAreas this workshop's linked skill areas
      * @return array<string, mixed>
      */
-    private function present(array $row, array $user, bool $manager, int $now): array
+    private function present(array $row, array $user, bool $manager, int $now, array $skillAreas): array
     {
         $starts = WorkshopTime::unix((string) $row['starts_at']);
         $ends = WorkshopTime::unix((string) $row['ends_at']);
@@ -499,7 +511,7 @@ final class WorkshopService
             'capacity' => $capacity,
             'audience' => $audience,
             'status' => $row['status'],
-            'skill_areas' => (new SkillLinks($this->pdo))->forWorkshops([(int) $row['id']])[(int) $row['id']] ?? [],
+            'skill_areas' => $skillAreas,
             'going_count' => $going,
             'waitlist_count' => (int) $row['waitlist_count'],
             'spots_left' => max(0, $capacity - $going),

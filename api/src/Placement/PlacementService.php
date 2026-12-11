@@ -205,18 +205,29 @@ final class PlacementService
         $asked = $body['employer_id'] ?? null;
         if (is_int($asked)) {
             // The link it already has stays even if CPDC closed that employer since; a new one must be active.
-            return $old !== null && $old['employer_id'] === $asked
-                ? ['id' => $asked, 'name' => (string) $new['company']]
-                : $this->links->pick($org, $asked);
+            if ($old === null || $old['employer_id'] !== $asked) {
+                return $this->links->pick($org, $asked);
+            }
+
+            return self::sameName($old, $new) ? ['id' => $asked, 'name' => (string) $new['company']] : null;
         }
         if ($old === null || array_key_exists('employer_id', $body) || !is_int($old['employer_id'])) {
             return null;
         }
-        if (mb_strtolower(trim((string) $old['company'])) !== mb_strtolower((string) $new['company'])) {
-            return null;
-        }
 
-        return ['id' => $old['employer_id'], 'name' => (string) $new['company']];
+        return self::sameName($old, $new) ? ['id' => $old['employer_id'], 'name' => (string) $new['company']] : null;
+    }
+
+    /**
+     * Whether the typed company is still the name of the linked employer (the old row holds the list's spelling),
+     * ignoring case and surrounding spaces. A company typed over it drops the link.
+     *
+     * @param array<string, mixed> $old
+     * @param array<string, string|int|null> $new
+     */
+    private static function sameName(array $old, array $new): bool
+    {
+        return mb_strtolower(trim((string) $old['company'])) === mb_strtolower(trim((string) $new['company']));
     }
 
     /**

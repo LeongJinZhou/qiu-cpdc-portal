@@ -45,7 +45,9 @@
 .ws-date {
   display: grid;
   align-content: start;
-  justify-items: center;
+  /* Month and day fill the tile and centre their text, so both lines share one edge. */
+  justify-items: stretch;
+  text-align: center;
   padding: 10px 0 12px;
   border: 1px solid var(--line);
   border-radius: 14px;

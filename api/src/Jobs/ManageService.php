@@ -367,18 +367,21 @@ final class ManageService
     private function placementForHire(array $actor, int $studentId, int $jobId, string $today): string
     {
         $stmt = $this->pdo->prepare(
-            'SELECT j.job_type, j.duration_months, e.name FROM job_posting j JOIN employer e ON e.id = j.employer_id'
+            'SELECT j.job_type, j.duration_months, j.employer_id, e.name, u.role'
+            . ' FROM job_posting j JOIN employer e ON e.id = j.employer_id'
+            . ' JOIN `user` u ON u.id = ? AND u.organisation_id = j.organisation_id'
             . ' WHERE j.id = ? AND j.organisation_id = ?'
         );
-        $stmt->execute([$jobId, $actor['organisation_id']]);
+        $stmt->execute([$studentId, $jobId, $actor['organisation_id']]);
         $job = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($job) || $job['job_type'] !== 'internship') {
+        if (!is_array($job) || $job['job_type'] !== 'internship' || $job['role'] !== 'student') {
             return 'none';
         }
         $internshipId = FromHire::ensure(
             $this->pdo,
             $actor['organisation_id'],
             $studentId,
+            (int) $job['employer_id'],
             (string) $job['name'],
             $job['duration_months'] === null ? null : (int) $job['duration_months'],
             $today

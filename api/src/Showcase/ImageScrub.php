@@ -40,6 +40,7 @@ final class ImageScrub
             IMAGETYPE_JPEG => imagejpeg($image, $dest, 90),
             default => imagewebp($image, $dest, 90),
         };
+        imagedestroy($image);
         if (!$saved) {
             @unlink($dest);
             throw new \RuntimeException('showcase image cannot be stored');
@@ -120,7 +121,11 @@ final class ImageScrub
             return $image;
         }
         $turned = imagerotate($image, $degrees, 0);
+        if ($turned === false) {
+            return $image;
+        }
+        imagedestroy($image); // two decoded copies at once would double the memory
 
-        return $turned === false ? $image : $turned;
+        return $turned;
     }
 }

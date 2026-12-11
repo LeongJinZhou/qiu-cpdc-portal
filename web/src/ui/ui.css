@@ -164,9 +164,10 @@
   line-height: 1.45;
 }
 
+/* 24px: the smallest tap target (WCAG 2.5.8); the layout check flags anything smaller. */
 .check input {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   margin: 1px 0 0;
   accent-color: var(--crimson);
   flex: none;

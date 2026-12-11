@@ -116,7 +116,8 @@ final class AnalyticsService
     {
         [$people, $args] = $f->people();
         [$range, $rArgs] = $f->period('i.start_date');
-        $from = " FROM internship i WHERE i.student_id IN ($people)$range";
+        $where = " WHERE i.student_id IN ($people)$range";
+        $from = " FROM internship i$where";
         $bind = [...$args, ...$rArgs];
         $rows = $this->all('SELECT i.id, i.start_date, i.end_date, i.monthly_allowance_rm' . $from, $bind);
         $allowances = array_map(static fn (array $r): float => (float) $r['monthly_allowance_rm'], $rows);
@@ -151,7 +152,7 @@ final class AnalyticsService
             // part B: an employer of the list when linked, else the lowercased trimmed name students typed
             'top_companies' => $this->counts(
                 'SELECT ' . \Cpdc\Placement\EmployerLink::GROUP_NAME . ' AS label, COUNT(*) AS n FROM internship i'
-                . ' LEFT JOIN employer e ON e.id = i.employer_id' . substr($from, strlen(' FROM internship i'))
+                . ' LEFT JOIN employer e ON e.id = i.employer_id' . $where
                 . ' GROUP BY ' . \Cpdc\Placement\EmployerLink::GROUP_KEY . ' ORDER BY n DESC, label LIMIT ' . self::TOP,
                 $bind
             ),

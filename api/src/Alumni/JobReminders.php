@@ -12,8 +12,9 @@ use PDO;
  * The reminder email to an alumnus whose job confirmation is overdue (never confirmed, or older than
  * alumni_job_confirm_days). One email, then at most one more every alumni_job_reminder_days; the time of the last
  * one is career_profile.job_reminder_sent_at. It goes to the personal address (the QIU address closes at graduation),
- * else the account's own address. The sending, its budget and its failure rest belong to Supervision\PlacementMail,
- * which asks for the due list and sends each one through its own attempt().
+ * else the account's own address. A person who never confirmed is overdue once they have been an alumnus for
+ * alumni_job_confirm_days. The sending, its budget and its failure rest belong to Supervision\PlacementMail, which
+ * asks for the due list, claims each one in a transaction (mark), then delivers after the commit.
  */
 final class JobReminders
 {
@@ -40,7 +41,7 @@ final class JobReminders
             'SELECT u.id FROM `user` u LEFT JOIN career_profile p ON p.user_id = u.id'
             . " WHERE u.organisation_id = ? AND u.role = 'alumni' AND u.active = 1"
             . " AND COALESCE(NULLIF(p.personal_email, ''), u.email, '') <> ''"
-            . ' AND (p.job_confirmed_at IS NULL OR p.job_confirmed_at < ?)'
+            . " AND COALESCE(p.job_confirmed_at, u.alumni_since, '1970-01-01') < ?"
             . ' AND (p.job_reminder_sent_at IS NULL OR p.job_reminder_sent_at <= ?)'
             . ' AND (p.job_reminder_failed_at IS NULL OR p.job_reminder_failed_at <= ?)'
             . ' ORDER BY p.job_reminder_sent_at, u.id LIMIT ' . max(1, $limit)
@@ -56,49 +57,74 @@ final class JobReminders
     }
 
     /**
-     * Sends the reminder to one alumnus and marks it, inside the caller's transaction. The row is locked and the
-     * rule read again first: another run may have sent it since the list was read.
+     * Step one, inside the caller's transaction: marks the reminder as sent for one alumnus. The row is locked and
+     * the rule read again first: another run may have sent it since the list was read. The email itself goes
+     * after the commit (deliver), so a commit that fails cannot leave an email sent and unmarked.
      *
-     * @return bool false when nothing was left to send
+     * @return array{address: string, subject: string, text: string, previous: string|null}|null null when nothing
+     *     was left to send; previous is the old mark, which a refused email puts back
      */
-    public function send(int $userId, Mailer $mailer, string $appUrl): bool
+    public function claim(int $userId, string $appUrl): ?array
     {
         $stmt = $this->pdo->prepare(
             'SELECT u.display_name, COALESCE(NULLIF(p.personal_email, \'\'), u.email) AS address,'
-            . ' p.job_confirmed_at, p.job_reminder_sent_at FROM `user` u'
+            . ' p.job_confirmed_at, p.job_reminder_sent_at, u.alumni_since FROM `user` u'
             . ' LEFT JOIN career_profile p ON p.user_id = u.id'
             . " WHERE u.id = ? AND u.organisation_id = ? AND u.role = 'alumni' AND u.active = 1 FOR UPDATE"
         );
         $stmt->execute([$userId, $this->org]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || !is_string($row['address']) || $row['address'] === '' || !$this->overdue($row)) {
-            return false;
+            return null;
         }
         [$subject, $text] = MailText::alumniJobConfirmation((string) $row['display_name'], $appUrl);
-        // Sent first, marked second, both under the row lock: a refused email leaves no mark, and a second run
-        // waits for the lock and then finds the mark.
-        $mailer->send($row['address'], $subject, $text);
         $this->pdo->prepare(
             'INSERT INTO career_profile (user_id, organisation_id, job_reminder_sent_at) VALUES (?, ?, ?)'
             . ' ON DUPLICATE KEY UPDATE job_reminder_sent_at = VALUES(job_reminder_sent_at)'
         )->execute([$userId, $this->org, gmdate('Y-m-d H:i:s', $this->now)]);
 
-        return true;
+        return [
+            'address' => $row['address'], 'subject' => $subject, 'text' => $text,
+            'previous' => is_string($row['job_reminder_sent_at']) ? $row['job_reminder_sent_at'] : null,
+        ];
     }
 
-    /** A refused email: this alumnus rests for a day. Call after the failed send's transaction was rolled back. */
-    public function rest(int $userId): void
+    /**
+     * Step two, after the commit: sends the email of a claim.
+     *
+     * @param array{address: string, subject: string, text: string, previous: string|null} $claim
+     */
+    public function deliver(array $claim, Mailer $mailer): void
     {
+        $mailer->send($claim['address'], $claim['subject'], $claim['text']);
+    }
+
+    /**
+     * A refused email: this alumnus rests for a day, and the mark of the claim is put back so the failed email
+     * does not count as sent.
+     *
+     * @param array{address: string, subject: string, text: string, previous: string|null}|null $claim
+     */
+    public function rest(int $userId, ?array $claim): void
+    {
+        $now = gmdate('Y-m-d H:i:s', $this->now);
         $this->pdo->prepare(
             'INSERT INTO career_profile (user_id, organisation_id, job_reminder_failed_at) VALUES (?, ?, ?)'
             . ' ON DUPLICATE KEY UPDATE job_reminder_failed_at = VALUES(job_reminder_failed_at)'
-        )->execute([$userId, $this->org, gmdate('Y-m-d H:i:s', $this->now)]);
+        )->execute([$userId, $this->org, $now]);
+        if ($claim !== null) {
+            $this->pdo->prepare(
+                'UPDATE career_profile SET job_reminder_sent_at = ? WHERE user_id = ? AND job_reminder_sent_at = ?'
+            )->execute([$claim['previous'], $userId, $now]);
+        }
     }
 
     /** @param array<string, mixed> $row */
     private function overdue(array $row): bool
     {
-        $confirmed = is_string($row['job_confirmed_at']) ? strtotime($row['job_confirmed_at'] . ' UTC') : null;
+        // Never confirmed: the clock starts when they became an alumnus (no date known: overdue).
+        $since = $row['job_confirmed_at'] ?? $row['alumni_since'];
+        $confirmed = is_string($since) ? strtotime($since . ' UTC') : null;
         $reminded = is_string($row['job_reminder_sent_at']) ? strtotime($row['job_reminder_sent_at'] . ' UTC') : null;
 
         return ($confirmed === null || $confirmed < $this->now - $this->confirmDays * 86400)

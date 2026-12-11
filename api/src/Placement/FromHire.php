@@ -26,6 +26,7 @@ final class FromHire
         PDO $pdo,
         int $org,
         int $studentId,
+        int $employerId,
         string $company,
         ?int $durationMonths,
         string $today
@@ -37,12 +38,15 @@ final class FromHire
         }
         $start = new \DateTimeImmutable($today, new \DateTimeZone('UTC'));
         $months = $durationMonths !== null && $durationMonths > 0 ? $durationMonths : self::DEFAULT_MONTHS;
-        $end = $start->modify("+$months months")->modify('-1 day');
+        $end = self::endDate($start, $months);
         try {
             $pdo->prepare(
-                'INSERT INTO internship (organisation_id, student_id, company, supervisor_name, supervisor_email,'
-                . " start_date, end_date) VALUES (?, ?, ?, '', '', ?, ?)"
-            )->execute([$org, $studentId, mb_substr($company, 0, 200), $start->format('Y-m-d'), $end->format('Y-m-d')]);
+                'INSERT INTO internship (organisation_id, student_id, employer_id, company, supervisor_name,'
+                . " supervisor_email, start_date, end_date) VALUES (?, ?, ?, ?, '', '', ?, ?)"
+            )->execute([
+                $org, $studentId, $employerId, mb_substr($company, 0, 200),
+                $start->format('Y-m-d'), $end->format('Y-m-d'),
+            ]);
         } catch (\PDOException $e) {
             if (($e->errorInfo[1] ?? null) === 1062) { // another request made it first
                 return null;
@@ -51,5 +55,21 @@ final class FromHire
         }
 
         return (int) $pdo->lastInsertId();
+    }
+
+    /**
+     * The last day of a placement that starts on $start and runs $months months: the day before the same date
+     * later. When that later month is too short for the date (31 Aug + 6 months), the placement ends on the last
+     * day of that month, never in the month after.
+     */
+    public static function endDate(\DateTimeImmutable $start, int $months): \DateTimeImmutable
+    {
+        $monthStart = $start->modify('first day of this month')->modify("+$months months");
+        $day = (int) $start->format('j');
+        if ($day > (int) $monthStart->format('t')) {
+            return $monthStart->modify('last day of this month');
+        }
+
+        return $monthStart->modify('+' . ($day - 1) . ' days')->modify('-1 day');
     }
 }

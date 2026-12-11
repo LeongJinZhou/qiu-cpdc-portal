@@ -106,6 +106,28 @@ final class AlumniJobTest extends HttpTestCase
         $this->assertSame(1, $this->auditRows());
     }
 
+    public function testApprovingAGraduateRegistrationAlsoTurnsAnOfferIntoTheFirstJob(): void
+    {
+        $id = $this->student('student', true); // matric FAKE-S-0001
+        $this->jar = [];
+        $this->signIn('linkedin', 'nolink', ['mode' => 'signin']);
+        $registered = $this->json('POST', '/api/graduates/registration', [
+            'matric_no' => 'FAKE-S-0001', 'programme' => 'Bachelor of Fake Studies', 'graduation_year' => 2027,
+        ]);
+        $this->assertSame(201, $registered->status, $registered->body);
+
+        $this->signInAs('admin', 'admin');
+        $reg = $this->body($this->send('GET', '/api/registrations'))['items'][0];
+        $approved = $this->json('POST', '/api/registrations/' . $reg['id'] . '/approve', []);
+        $this->assertSame(200, $approved->status, $approved->body);
+        $this->assertTrue($this->body($approved)['merged']);
+
+        $this->assertSame('employed', $this->profile($id)['employment_status']);
+        $this->assertSame('Fake Offer Sdn Bhd', $this->profile($id)['current_company']);
+        $this->assertSame(1, $this->countRows("SELECT COUNT(*) FROM job_confirmation WHERE user_id = $id"));
+        $this->assertSame(1, $this->auditRows());
+    }
+
     public function testTheEmployerNameIsUsedWhenThePlacementIsLinked(): void
     {
         $id = $this->student('student', true);
@@ -175,11 +197,16 @@ final class AlumniJobTest extends HttpTestCase
     // ---- the reminder email ----
 
     /** @return int the id of a new alumnus with a personal address */
-    private function alumnus(string $email, ?string $confirmedAt = null, ?string $remindedAt = null): int
-    {
-        $this->pdo->exec(
-            "INSERT INTO `user` (organisation_id, display_name, role) VALUES (1, 'Fake Alumnus', 'alumni')"
-        );
+    private function alumnus(
+        string $email,
+        ?string $confirmedAt = null,
+        ?string $remindedAt = null,
+        ?string $since = null
+    ): int {
+        $this->pdo->prepare(
+            "INSERT INTO `user` (organisation_id, display_name, role, alumni_since)"
+            . " VALUES (1, 'Fake Alumnus', 'alumni', ?)"
+        )->execute([$since]);
         $id = (int) $this->pdo->lastInsertId();
         $this->pdo->prepare(
             'INSERT INTO career_profile (user_id, organisation_id, personal_email, job_confirmed_at,'
@@ -233,6 +260,40 @@ final class AlumniJobTest extends HttpTestCase
         $this->now += 2 * self::DAY;
         $this->assertSame(['sent' => 1, 'failed' => 0], $this->sweep(), '31 days: the next reminder');
         $this->assertCount(2, $this->mails());
+    }
+
+    public function testAFreshAlumnusWhoNeverConfirmedIsOverdueOnlyOnceTheConfirmDaysPassedSinceTheyBecameOne(): void
+    {
+        $this->alumnus('fresh@example.test', null, null, $this->ago(1));
+        $this->assertSame(['sent' => 0, 'failed' => 0], $this->sweep(), 'an alumnus since yesterday: no reminder yet');
+        $this->assertSame([], $this->mails());
+        $this->alumnus('old@example.test', null, null, $this->ago(181));
+        $this->assertSame(['sent' => 1, 'failed' => 0], $this->sweep());
+        $this->assertSame(['old@example.test'], array_column($this->mails(), 'to'));
+        $this->now += 180 * self::DAY;
+        $this->assertSame(['sent' => 2, 'failed' => 0], $this->sweep(5), 'the fresh one is overdue after 180 days');
+    }
+
+    public function testTheReminderIsMarkedBeforeItIsSent(): void
+    {
+        $id = $this->alumnus('probe@example.test');
+        $marked = fn (): bool => $this->sql("SELECT job_reminder_sent_at FROM career_profile WHERE user_id = $id")
+            ->fetchColumn() !== null;
+        $probe = new class ($marked) implements Mailer {
+            /** @var list<bool> */
+            public array $seen = [];
+
+            public function __construct(private readonly \Closure $marked)
+            {
+            }
+
+            public function send(string $to, string $subject, string $text): void
+            {
+                $this->seen[] = ($this->marked)();
+            }
+        };
+        $this->assertSame(['sent' => 1, 'failed' => 0], $this->sweep(5, $probe));
+        $this->assertSame([true], $probe->seen, 'the mark is already there when the email goes out');
     }
 
     public function testTheRepeatGapIsASettingAndNeverRemindsSomeoneWhoConfirmedLately(): void

@@ -145,15 +145,35 @@ final class PlacementMail
                 $this->settings->int('alumni_job_reminder_days')
             );
             foreach ($reminders->due($this->max) as $alumnusId) {
-                $this->attempt(
-                    $alumnusId,
-                    fn (): bool => $reminders->send($alumnusId, $this->mailer, $this->appUrl),
-                    static fn () => $reminders->rest($alumnusId)
-                );
+                $this->remindAlumnus($reminders, $alumnusId);
             }
         }
 
         return ['sent' => $this->sent, 'failed' => $this->failed];
+    }
+
+    /**
+     * One alumni reminder: marked inside a transaction, sent after the commit, so a commit that fails cannot email
+     * twice. A refused email puts the mark back and rests the alumnus for a day.
+     */
+    private function remindAlumnus(JobReminders $reminders, int $alumnusId): void
+    {
+        if ($this->full()) {
+            return;
+        }
+        $claim = null;
+        try {
+            $claim = Transaction::run($this->pdo, fn (): ?array => $reminders->claim($alumnusId, $this->appUrl));
+            if ($claim === null) {
+                return;
+            }
+            $reminders->deliver($claim, $this->mailer);
+            $this->sent++;
+        } catch (\Throwable $e) {
+            $this->failed++;
+            error_log("placement mail: one email for alumnus $alumnusId not sent (" . $e::class . ')');
+            $reminders->rest($alumnusId, $claim);
+        }
     }
 
     /**

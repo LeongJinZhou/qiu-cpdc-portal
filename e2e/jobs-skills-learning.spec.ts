@@ -23,6 +23,8 @@ async function signOut(page: Page) {
 }
 
 test('jobs, applications, skills gap and learning checks', async ({ page }) => {
+  // Three people and four modules in one story: it ran at 29.8s against the 30s default once the apply step grew.
+  test.setTimeout(90_000);
   // CPDC: employer, then a job that asks for Data analysis at level 4.
   await signIn(page, 'google', 'superadmin');
   await page.getByRole('link', { name: 'Employers' }).click();

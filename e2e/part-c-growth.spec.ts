@@ -89,6 +89,9 @@ for (const viewport of VIEWPORTS) {
     await noSidewaysScroll(page, 'skills');
 
     await page.goto('/jobs');
+    // Search first, as a student would: jobs from earlier runs can push this one off the first page.
+    await page.getByLabel('Search').fill(job);
+    await page.getByRole('button', { name: 'Show' }).click();
     await page.getByRole('button', { name: new RegExp(job) }).click();
     await page.getByRole('link', { name: 'Apply', exact: true }).click();
     await page.getByRole('button', { name: 'Send application' }).click();

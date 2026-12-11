@@ -227,6 +227,34 @@ final class PartAJobsTest extends ModuleTestCase
         $this->assertSame($row['company'], $this->body($this->send('GET', '/api/placement'))['placement']['company']);
     }
 
+    public function testTheDraftPlacementIsLinkedToTheJobsEmployer(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $job = $this->openJob('Linked Intern');
+        $employerId = (int) $this->sql("SELECT employer_id FROM job_posting WHERE id = $job")->fetchColumn();
+        $studentId = $this->signInAs('student', 'student');
+        $id = (int) $this->body($this->upload("/api/jobs/$job/apply", []))['my_application']['id'];
+
+        $this->signInAs('admin', 'admin');
+        $this->setStatus($id, 'hired');
+        $this->assertSame($employerId, (int) $this->sql(
+            "SELECT employer_id FROM internship WHERE student_id = $studentId"
+        )->fetchColumn());
+    }
+
+    public function testHiringAnAlumnusIntoAnInternshipJobMakesNoPlacement(): void
+    {
+        $this->signInAs('admin', 'admin');
+        $job = $this->openJob('Alumni Intern');
+        $userId = $this->signInAs('student', 'student');
+        $id = (int) $this->body($this->upload("/api/jobs/$job/apply", []))['my_application']['id'];
+        $this->pdo->exec("UPDATE `user` SET role = 'alumni' WHERE id = $userId");
+
+        $this->signInAs('admin', 'admin');
+        $this->assertSame('none', $this->body($this->setStatus($id, 'hired'))['placement']);
+        $this->assertSame(0, $this->internships($userId));
+    }
+
     public function testAStudentWhoAlreadyHasAnInternshipKeepsIt(): void
     {
         $this->signInAs('admin', 'admin');

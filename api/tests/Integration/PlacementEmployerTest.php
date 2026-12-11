@@ -171,6 +171,25 @@ final class PlacementEmployerTest extends HttpTestCase
         $this->assertSame(3, $this->countRows('SELECT COUNT(*) FROM internship_change_log'));
     }
 
+    public function testASaveThatKeepsTheEmployerIdButTypesAnotherCompanyDropsTheLink(): void
+    {
+        $employer = $this->employer('Fake Acme Berhad');
+        $id = $this->signInAs('student');
+        $this->savePlacement(['company' => 'Fake Acme Berhad', 'employer_id' => $employer]);
+        $this->assertSame($employer, $this->employerOf($id));
+
+        // Same name in other case and spaces: the link stays.
+        $mine = $this->savePlacement(['company' => '  FAKE ACME berhad ', 'employer_id' => $employer,
+            'change_reason' => 'correction']);
+        $this->assertSame($employer, $mine['placement']['employer_id']);
+
+        $mine = $this->savePlacement(['company' => 'Fake Beta Trading', 'employer_id' => $employer,
+            'change_reason' => 'company_change']);
+        $this->assertNull($mine['placement']['employer_id']);
+        $this->assertSame('Fake Beta Trading', $mine['placement']['company']);
+        $this->assertNull($this->employerOf($id));
+    }
+
     public function testATypedNameStaysTextAndABadEmployerIsRefused(): void
     {
         $other = $this->insertOrganisation('Fake Other University');
